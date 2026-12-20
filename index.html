@@ -770,7 +770,7 @@ section{max-width:100%!important}
 <h2 class="text-base sm:text-lg font-bold text-slate-900">ECMWF + GFS + RRFS + NBM | Precip Comparison [in L.E.]</h2>
 <span id="bufr-station-badge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">BUFR-Style Stacked View</span>
 </div>
-<p id="bufr-subtitle" class="text-xs text-slate-600 mt-0.5">Hourly precipitation rate, cumulative totals, run-shift deltas &amp; phase type across ECMWF/GFS cycles plus RRFS &amp; NBM.</p>
+<p id="bufr-subtitle" class="text-xs text-slate-600 mt-0.5">Hourly precipitation rate, event totals, run-shift deltas &amp; phase type across ECMWF/GFS cycles plus RRFS &amp; NBM.</p>
 </div></div>
 <div class="flex flex-wrap items-center gap-2 shrink-0">
 <div class="wg-seg" role="group" aria-label="BUFR forecast window">
@@ -780,14 +780,13 @@ section{max-width:100%!important}
 <button id="btn-bufr-win-168" type="button" onclick="setBufrWindow(168)">168h</button>
 <button id="btn-bufr-win-240" type="button" onclick="setBufrWindow(240)">240h</button>
 </div>
-<button id="btn-bufr-cum" type="button" onclick="toggleBufrCumOverlay()" class="wg-toggle-btn" aria-pressed="false" title="Overlay cumulative L.E. step-line inside each row"><i></i><span>Cumul.</span></button>
 </div>
 </div>
 <div class="relative mt-2 flex border border-slate-200 rounded-lg overflow-hidden bg-white">
 <div id="bufr-label-rail" class="shrink-0 w-[168px] sm:w-[196px] bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
 <div id="bufr-scroll-wrap" class="relative flex-1 min-w-0 overflow-hidden">
 <div class="w-full">
-<canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison"></canvas>
+<canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison with total liquid-equivalent precipitation marked above each main multi-hour precipitation event"></canvas>
 </div>
 <div id="bufr-tooltip" class="hidden pointer-events-none absolute z-20 w-64 rounded-lg bg-white/95 backdrop-blur-sm text-slate-900 border border-slate-300 p-2.5 shadow-xl text-xs font-mono"></div>
 </div>
@@ -799,6 +798,7 @@ section{max-width:100%!important}
 <span class="inline-flex items-center gap-1 text-emerald-700"><i class="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 inline-block"></i>Rain</span>
 <span class="inline-flex items-center gap-1 text-pink-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-pink-600" style="background:repeating-linear-gradient(-45deg,#ec4899,#ec4899 2px,#fbcfe8 2px,#fbcfe8 4px)"></i>Mix / Freezing rain / Sleet</span>
 <span class="inline-flex items-center gap-1 text-slate-500"><i class="w-2.5 h-2.5 rounded-[2px] bg-slate-300 inline-block"></i>NO DATA</span>
+<span class="inline-flex items-center gap-1 text-slate-700"><i class="inline-block w-4 h-1.5 border-t-[1.5px] border-x-[1.5px] border-slate-900"></i>Event total</span>
 </div>
 <div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared hourly scale: 0–0.50 in/h L.E. · 168h window · grey hatch = NO DATA</div>
 </div>
@@ -8140,17 +8140,17 @@ document.addEventListener('visibilitychange', () => {
 /* ======================== BUFR-STYLE MODEL PRECIP COMPARISON ======================== */
 const BUFR_WINDOWS = [48, 84, 120, 168, 240];
 const BUFR_Y_MAX = 0.5; // fixed shared hourly scale: 0–0.50 in/h L.E. (taller bars are clipped and capped)
-const BUFR_STATE = { windowHours: 168, showCum: false, geom: null, _ro: null };
+// "Main" precip events get a bracket + total above them. An event is a run of wet hours; dry gaps up to
+// BUFR_EVENT_MAX_GAP hours are bridged, and NO DATA always ends it. Tweak these three to taste.
+const BUFR_EVENT_MIN_HOURS = 6;     // shortest event that gets a label
+const BUFR_EVENT_MIN_TOTAL = 0.10;  // smallest L.E. total (in) that gets a label
+const BUFR_EVENT_MAX_GAP = 2;       // dry hours allowed inside one event
+const BUFR_STATE = { windowHours: 168, geom: null, _ro: null };
 function syncBufrControls() {
   BUFR_WINDOWS.forEach(h => {
     const b = document.getElementById(`btn-bufr-win-${h}`);
     if (b) b.className = BUFR_STATE.windowHours === h ? 'on' : '';
   });
-  const cBtn = document.getElementById('btn-bufr-cum');
-  if (cBtn) {
-    cBtn.classList.toggle('on', !!BUFR_STATE.showCum);
-    cBtn.setAttribute('aria-pressed', BUFR_STATE.showCum ? 'true' : 'false');
-  }
 }
 function setBufrWindow(hrs) {
   if (!BUFR_WINDOWS.includes(hrs)) return;
@@ -8158,10 +8158,28 @@ function setBufrWindow(hrs) {
   syncBufrControls();
   renderBufrComparison();
 }
-function toggleBufrCumOverlay() {
-  BUFR_STATE.showCum = !BUFR_STATE.showCum;
-  syncBufrControls();
-  renderBufrComparison();
+// Find the main continuous precipitation events in one row's hourly bars.
+// Returns [{ start, end, hours, total }] with start/end as inclusive column indices.
+function _bufrEventPeriods(bars, totalCols) {
+  const out = [];
+  let cur = null, gap = 0;
+  const close = () => { if (cur) out.push(cur); cur = null; gap = 0; };
+  for (let i = 0; i < totalCols; i++) {
+    const b = i < bars.length ? bars[i] : null;
+    if (b === null) { close(); continue; }            // missing data ends an event
+    if (b.phase && b.val >= 0.004) {
+      if (!cur) cur = { start: i, end: i, total: 0 };
+      cur.end = i;
+      cur.total += b.val;
+      gap = 0;
+    } else if (cur && ++gap > BUFR_EVENT_MAX_GAP) {
+      close();
+    }
+  }
+  close();
+  return out
+    .map(p => ({ ...p, hours: p.end - p.start + 1 }))
+    .filter(p => p.hours >= BUFR_EVENT_MIN_HOURS && p.total >= BUFR_EVENT_MIN_TOTAL);
 }
 function _bufrStripDate(s) { return s ? String(s).replace(/^.*?(\d{1,2})z\s*$/i, '$1Z') : s; } // drop "Dec 17" prefix, keep "18Z"
 function _bufrRunTag(metaKey) {
@@ -8169,7 +8187,7 @@ function _bufrRunTag(metaKey) {
   return s ? s : '00Z';
 }
 
-// BUFR cycle history is sourced from ./bufr-history.json (updated by .github/workflows/update-bufr.yml), not localStorage.
+// BUFR cycle history comes from ./bufr-history.json (updated by .github/workflows/update-bufr.yml); nothing is stored in localStorage.
 
 function _bufrExtractCycleHour(runTag, initTs) {
   if (initTs) return new Date(initTs * 1000).getUTCHours();
@@ -8191,7 +8209,7 @@ function _bufrSnapshotApplies(snap) {
   return true;
 }
 
-// Convert archived cycles into the same compact entry shape used by the localStorage history.
+// Convert archived cycles into compact per-run entries: byHour[time] = [liquid-equivalent inches, phase code].
 function _bufrSnapshotEntries(modelId) {
   const snap = window.BUFR_SNAPSHOT;
   if (!_bufrSnapshotApplies(snap)) return [];
@@ -8255,7 +8273,7 @@ function _bufrBuildCycleRows(label, modelId, timesH, curRow, curInitTs, curRunTa
     };
   };
 
-  // Gather every candidate run: the live run, localStorage history, and the archived snapshot
+  // Gather every candidate run: the live run and the archived snapshot
   const cands = [];
   const curHr = _bufrExtractCycleHour(curRunTag, curInitTs);
   if (curHr !== null) cands.push({ hr: curHr, ts: curInitTs || Date.now() / 1000, row: curRow });
@@ -8494,7 +8512,8 @@ function renderBufrComparison() {
 
   const yMax = BUFR_Y_MAX;
 
-  const rowH = 48;
+  const rowH = 58;
+  const evBand = 16;   // headroom at the top of each row for the event-total bracket + label
   const padTop = 22;
   const padBot = 18;
   const rightAxisW = 4;
@@ -8549,7 +8568,7 @@ function renderBufrComparison() {
   if (scaleNote) {
     scaleNote.textContent = `Shared hourly scale: 0–${yMax.toFixed(2)} in/h L.E. · ${hoursCount}h window · grey hatch = NO DATA`;
     scaleNote.textContent += ' · bars over scale are capped';
-    if (BUFR_STATE.showCum) scaleNote.textContent += ' · dashed line = cumulative L.E.';
+    scaleNote.textContent += ` · bracket = event total (≥${BUFR_EVENT_MIN_HOURS}h, ≥${BUFR_EVENT_MIN_TOTAL.toFixed(2)}")`;
     if (_bufrSnapshotApplies(window.BUFR_SNAPSHOT) && window.BUFR_SNAPSHOT.updatedAt) {
       const upd = new Date(window.BUFR_SNAPSHOT.updatedAt);
       if (!isNaN(upd)) {
@@ -8637,7 +8656,7 @@ function renderBufrComparison() {
   // Draw each stacked row
   rows.forEach((row, rIdx) => {
     const ry = padTop + rIdx * rowH;
-    const innerPadT = 4, innerPadB = 2;
+    const innerPadT = evBand + 1, innerPadB = 2;
     const innerH = rowH - innerPadT - innerPadB;
     const yZero = ry + rowH - innerPadB;
 
@@ -8666,8 +8685,6 @@ function renderBufrComparison() {
     const barCount = row.bars.length;
 
     // Bars or hatched NO DATA regions
-    let cumVal = 0;
-    const cumPoints = [];
     for (let i = 0; i < totalCols; i++) {
       const bx = leftPad + i * colW;
       const b = i < barCount ? row.bars[i] : null;
@@ -8675,8 +8692,6 @@ function renderBufrComparison() {
         ctx.fillStyle = noDataPat || '#e2e8f0';
         ctx.fillRect(bx, ry + 1, Math.ceil(colW) + 0.3, rowH - 2);
       } else {
-        if (b.phase) cumVal += b.val;
-        if (BUFR_STATE.showCum) cumPoints.push({ x: bx + colW / 2, cum: cumVal });
         if (b.val >= 0.004 && b.phase) {
           const hPx = Math.max(2, Math.min(innerH, (b.val / yMax) * innerH));
           const bw = Math.max(1, colW - (colW > 3 ? 0.35 : 0.1));
@@ -8691,19 +8706,33 @@ function renderBufrComparison() {
       }
     }
 
-    // Optional cumulative step-line overlay
-    if (BUFR_STATE.showCum && cumPoints.length > 1 && row.total > 0.01) {
+    // Event totals: a thin bracket over each main continuous precip period, labelled with its L.E. total
+    row.periods = _bufrEventPeriods(row.bars, totalCols);
+    if (row.periods.length) {
       ctx.save();
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([4, 2]);
-      ctx.beginPath();
-      cumPoints.forEach((pt, idx) => {
-        const py = yZero - Math.min(innerH, (pt.cum / Math.max(0.05, row.total)) * innerH * 0.92);
-        if (idx === 0) ctx.moveTo(pt.x, py);
-        else { ctx.lineTo(pt.x, py); }
+      ctx.fillStyle = '#0f172a';
+      ctx.lineWidth = 1.2;
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const lineY = ry + evBand - 3.5;
+      let lastLabelRight = -Infinity;
+      row.periods.forEach(pd => {
+        const x0 = leftPad + pd.start * colW + 0.5;
+        const x1 = leftPad + (pd.end + 1) * colW - 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, lineY + 2.5); ctx.lineTo(x0, lineY);
+        ctx.lineTo(x1, lineY); ctx.lineTo(x1, lineY + 2.5);
+        ctx.stroke();
+        const lbl = pd.total.toFixed(2);
+        const tw = ctx.measureText(lbl).width;
+        const cx = Math.max(leftPad + tw / 2 + 1, Math.min((x0 + x1) / 2, leftPad + plotW - tw / 2 - 1));
+        if (cx - tw / 2 > lastLabelRight + 3) {   // skip a label that would collide with the previous one (tooltip still has it)
+          ctx.fillText(lbl, cx, ry + 6);
+          lastLabelRight = cx + tw / 2;
+        }
       });
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -8720,7 +8749,7 @@ function renderBufrComparison() {
   if (!canvas.dataset.bound) {
     canvas.dataset.bound = '1';
     let _bufrRaf = 0, _bufrEv = null, _bufrLastKey = '';
-    canvas.addEventListener('mousemove', e => {
+    const onPoint = e => {
       _bufrEv = { clientX: e.clientX, clientY: e.clientY };
       if (_bufrRaf) return;
       _bufrRaf = requestAnimationFrame(() => {
@@ -8749,15 +8778,13 @@ function renderBufrComparison() {
           _bufrLastKey = key;
           const b = colIdx < row.bars.length ? row.bars[colIdx] : null;
           const timeLbl = g.timesH[colIdx] ? formatHourlyLabel(g.timesH[colIdx]) : 'No Data';
-          let cumAtIdx = 0;
-          for (let j = 0; j <= colIdx && j < row.bars.length; j++) {
-            if (row.bars[j] && row.bars[j].phase) cumAtIdx += row.bars[j].val;
-          }
+          const ev = (row.periods || []).find(pd => colIdx >= pd.start && colIdx <= pd.end);
           tip.innerHTML = `<div class="font-bold text-slate-900 border-b border-slate-200 pb-1 mb-1">${escapeHtml(row.title)}</div>
             <div class="text-slate-600 mb-1">${timeLbl}</div>
             ${b === null ? '<div class="text-slate-500 font-semibold">NO DATA (beyond horizon / missing)</div>' :
-              `<div>Rate: <b>${b.val.toFixed(2)}"/h</b> · Cumul: <b>${cumAtIdx.toFixed(2)}"</b></div>
-               <div class="text-slate-600 mt-0.5">Phase: <b style="color:${b.phase ? b.color : '#64748b'}">${b.phase ? b.phase.toUpperCase() : 'DRY'}</b></div>`}`;
+              `<div>Rate: <b>${b.val.toFixed(2)}"/h</b></div>
+               <div class="text-slate-600 mt-0.5">Phase: <b style="color:${b.phase ? b.color : '#64748b'}">${b.phase ? b.phase.toUpperCase() : 'DRY'}</b></div>
+               ${ev ? `<div class="text-slate-600 mt-0.5">Event: <b class="text-slate-900">${ev.total.toFixed(2)}"</b> over ${ev.hours}h</div>` : ''}`}`;
         }
         tip.classList.remove('hidden');
         const tipW = 256;
@@ -8767,15 +8794,20 @@ function renderBufrComparison() {
         if (left + tipW + 8 > visRight) left = Math.max(visLeft + 8, cssX - tipW - 14);
         left = Math.max(visLeft + 6, Math.min(left, visRight - tipW - 6));
         tip.style.left = `${left}px`;
-        tip.style.top = `${Math.max(4, Math.min(g.H - 76, cssY - 20))}px`;
+        tip.style.top = `${Math.max(4, Math.min(g.H - 96, cssY - 20))}px`;
       });
-    }, { passive: true });
-    canvas.addEventListener('mouseleave', () => {
+    };
+    const hideTip = () => {
       if (_bufrRaf) { cancelAnimationFrame(_bufrRaf); _bufrRaf = 0; }
       _bufrLastKey = '';
       const tip = document.getElementById('bufr-tooltip');
       if (tip) tip.classList.add('hidden');
-    });
+    };
+    // Pointer events cover mouse, pen and touch (tap a bar to read it; tap elsewhere to dismiss)
+    canvas.addEventListener('pointermove', onPoint, { passive: true });
+    canvas.addEventListener('pointerdown', onPoint, { passive: true });
+    canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hideTip(); });
+    document.addEventListener('pointerdown', e => { if (e.target !== canvas) hideTip(); }, { passive: true });
   }
 
   // Container-aware HiDPI redraw via ResizeObserver
