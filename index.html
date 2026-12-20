@@ -788,7 +788,7 @@ section{max-width:100%!important}
 </div>
 </div>
 <div class="relative mt-2 flex border border-slate-200 rounded-lg overflow-hidden bg-white">
-<div id="bufr-label-rail" class="shrink-0 w-[148px] sm:w-[162px] bg-slate-50/90 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
+<div id="bufr-label-rail" class="shrink-0 w-[168px] sm:w-[196px] bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
 <div id="bufr-scroll-wrap" class="relative flex-1 min-w-0 overflow-hidden">
 <div class="w-full">
 <canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison"></canvas>
@@ -8526,10 +8526,10 @@ function renderBufrComparison() {
   };
   const sharedYMax = niceMax(maxHourlyVal * 1.15);
 
-  const rowH = 44;
-  const padTop = 20;
+  const rowH = 48;
+  const padTop = 22;
   const padBot = 18;
-  const rightAxisW = 34;
+  const rightAxisW = 4;
 
   // Populate sticky left label rail
   if (rail) {
@@ -8538,7 +8538,7 @@ function renderBufrComparison() {
       : t.includes('RRFS') ? '#00c853'
       : t.includes('NBM') ? '#d946ef'
       : '#64748b';
-    const railHeader = `<div style="height:${padTop}px" class="flex items-center px-2.5 text-[10px] font-mono font-bold text-slate-500 border-b border-slate-200 uppercase tracking-wide">Model / Cycle</div>`;
+    const railHeader = `<div style="height:${padTop}px" class="box-border flex items-center justify-between px-3 text-[10px] font-mono font-semibold text-slate-500 border-b border-slate-200 uppercase tracking-wider bg-slate-50"><span>Model / Cycle</span><span>Total</span></div>`;
     const railRows = rows.map(row => {
       const col = accentFor(row.title);
       const isNoData = row.validCount === 0;
@@ -8548,31 +8548,32 @@ function renderBufrComparison() {
         const d = row.delta;
         if (Math.abs(d) >= 0.01) {
           const pos = d > 0;
-          deltaHtml = `<span class="text-[8.5px] font-mono font-bold px-1 rounded border leading-tight ${pos ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">${pos ? '+' : ''}${d.toFixed(2)}"</span>`;
+          deltaHtml = `<span class="text-[9px] font-mono font-semibold tabular-nums px-1 py-px rounded border leading-none shrink-0 ${pos ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">${pos ? '+' : ''}${d.toFixed(2)}</span>`;
         } else {
-          deltaHtml = `<span class="text-[8.5px] font-mono px-1 rounded border leading-tight bg-slate-100 text-slate-500 border-slate-200">±0.00</span>`;
+          deltaHtml = `<span class="text-[9px] font-mono tabular-nums px-1 py-px rounded border leading-none shrink-0 bg-slate-100 text-slate-500 border-slate-200">±0.00</span>`;
         }
       }
       const statusHtml = row.status
-        ? `<span class="text-[8px] font-mono px-1 rounded leading-tight shrink-0 ${isNoData ? 'bg-slate-200 text-slate-600' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${escapeHtml(row.status)}</span>`
+        ? `<span class="text-[8.5px] font-mono font-medium px-1 py-px rounded leading-none shrink-0 ${isNoData ? 'bg-slate-200 text-slate-600' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${escapeHtml(row.status)}</span>`
         : '';
-      return `<div style="height:${rowH}px" class="relative px-2 py-1 border-b border-slate-200 flex flex-col justify-center gap-0.5 bg-white/80 hover:bg-slate-50 transition-colors">
+      const badge = statusHtml || deltaHtml;
+      return `<div style="height:${rowH}px" class="box-border relative pl-3 pr-2.5 border-b border-slate-200 flex flex-col justify-center gap-1 bg-white hover:bg-slate-50/90 transition-colors">
         <span style="background:${col}" class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r"></span>
-        <div class="flex items-center justify-between gap-1 min-w-0 pl-1">
-          <span class="font-mono text-[10px] font-bold text-slate-900 truncate" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
-          <span class="font-mono text-[10px] font-bold text-slate-800 shrink-0">${totStr}</span>
+        <div class="flex items-center justify-between gap-2 min-w-0 leading-none">
+          <span class="font-mono text-[11px] font-bold text-slate-900 truncate" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
+          <span class="font-mono text-[11px] font-bold tabular-nums text-slate-800 shrink-0">${totStr}</span>
         </div>
-        <div class="flex items-center justify-between gap-1 text-[8.5px] font-mono text-slate-500 pl-1 leading-none">
-          <div class="flex items-center gap-1.5">
-            <span class="text-emerald-700">R:${isNoData ? '—' : row.rain.toFixed(2)}</span>
-            <span class="text-blue-700">S:${isNoData ? '—' : row.snow.toFixed(2)}</span>
-            <span class="text-pink-700">M:${isNoData ? '—' : row.mix.toFixed(2)}</span>
+        <div class="flex items-center justify-between gap-1.5 text-[9.5px] font-mono tabular-nums leading-none min-w-0">
+          <div class="flex items-center gap-2 min-w-0 truncate">
+            <span class="text-emerald-700" title="Rain L.E."><span class="text-emerald-500/80">R</span> ${isNoData ? '—' : row.rain.toFixed(2)}</span>
+            <span class="text-blue-700" title="Snow L.E."><span class="text-blue-500/80">S</span> ${isNoData ? '—' : row.snow.toFixed(2)}</span>
+            <span class="text-pink-700" title="Mix L.E."><span class="text-pink-500/80">M</span> ${isNoData ? '—' : row.mix.toFixed(2)}</span>
           </div>
-          ${statusHtml || deltaHtml}
+          ${badge}
         </div>
       </div>`;
     }).join('');
-    const railFooter = `<div style="height:${padBot}px" class="flex items-center px-2.5 text-[9.5px] font-mono text-slate-400">in L.E. (${hoursCount}h)</div>`;
+    const railFooter = `<div style="height:${padBot}px" class="box-border flex items-center px-3 text-[9.5px] font-mono text-slate-400 bg-slate-50">in L.E. (${hoursCount}h)</div>`;
     rail.innerHTML = railHeader + railRows + railFooter;
   }
 
@@ -8673,11 +8674,8 @@ function renderBufrComparison() {
     const innerH = rowH - innerPadT - innerPadB;
     const yZero = ry + rowH - innerPadB;
 
-    // Y-axis gridlines & right-side labels
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#475569';
+    // Y-axis horizontal reference gridlines
     [0.5, 1.0].forEach(frac => {
-      const val = yMax * frac;
       const py = yZero - frac * innerH;
       ctx.save();
       ctx.strokeStyle = '#e2e8f0';
@@ -8685,9 +8683,6 @@ function renderBufrComparison() {
       ctx.lineWidth = 0.9;
       ctx.beginPath(); ctx.moveTo(leftPad, py); ctx.lineTo(leftPad + plotW, py); ctx.stroke();
       ctx.restore();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(val.toFixed(2), leftPad + plotW + 4, py);
     });
 
     // Vertical day dividers
@@ -8744,25 +8739,6 @@ function renderBufrComparison() {
     ctx.lineWidth = 1;
     ctx.strokeRect(leftPad, ry, plotW, rowH);
   });
-
-  // Vertical NOW reference line tied to getLocationNowIsoHour()
-  const nowColIdx = timesH.findIndex(t => t >= nowIso);
-  if (nowColIdx >= 0) {
-    const colWNow = plotW / Math.max(1, hoursCount);
-    const nx = leftPad + nowColIdx * colWNow;
-    ctx.save();
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(nx, padTop); ctx.lineTo(nx, padTop + rows.length * rowH); ctx.stroke();
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(nx - 14, padTop - 12, 28, 12);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 8px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('NOW', nx, padTop - 6);
-    ctx.restore();
-  }
 
   // Save geometry for hover tooltip
   BUFR_STATE.geom = { W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, daysList, hoursCount };
