@@ -2994,36 +2994,47 @@ function renderRunShiftCard() {
 
   const scaleMax = Math.max(0.01, gMax);
 
-  // --- Plain-English explainer for the Tail Radar ---
+  // --- Live Radar Readout data (minimal explanation, max current signal) ---
   const fmt = v => v.toFixed(dec);
   const lowMed = gMed <= (metric === 'snow' ? 0.2 : 0.05);
   const tailPct = Math.round(tailProb * 100);
   const thrTxt = thrHit.toFixed(metric === 'snow' ? 1 : 2);
-  const zoneKey = !highSpread && activeTail ? 'cliff' : (highSpread && activeTail ? 'risk' : (highSpread ? 'broad' : 'tight'));
-  const zoneTile = (key, name, text, c) => {
-    const here = key === zoneKey;
-    return `<div class="rounded-lg border p-2 ${here ? c.on : 'border-slate-200 bg-white'}">
-      <div class="flex items-center justify-between gap-1">
-        <span class="text-[11px] font-bold ${c.txt}">${name}</span>
-        ${here ? '<span class="text-[9.5px] font-mono font-bold px-1.5 py-px rounded bg-slate-900 text-white shrink-0">ALL is here</span>' : ''}
-      </div>
-      <p class="text-[10.5px] text-slate-600 leading-snug mt-0.5">${text}</p>
-    </div>`;
-  };
-  const zoneHtml = [
-    zoneTile('cliff', 'Cliff / tail', 'Most members agree on a modest total, but a minority is calling for something much bigger. Likely outcome is small; the “what if” is large.', { on: 'border-amber-300 bg-amber-50', txt: 'text-amber-800' }),
-    zoneTile('risk', 'High risk', 'Members disagree and a few are far above the pack. Widest range of outcomes with a heavy upside: the least certain corner.', { on: 'border-rose-300 bg-rose-50', txt: 'text-rose-800' }),
-    zoneTile('tight', 'Tight core', 'Members agree and nobody is far out on a limb. This is where confidence in the total is highest.', { on: 'border-emerald-300 bg-emerald-50', txt: 'text-emerald-800' }),
-    zoneTile('broad', 'Broad spread', 'Members disagree on the amount, but evenly, with no runaway outliers. Expect a wide, balanced range rather than a surprise.', { on: 'border-sky-300 bg-sky-50', txt: 'text-sky-800' })
-  ].join('');
-  const uncertText = uncertainDim === 'Timing / Position'
-    ? 'One day’s disagreement is much bigger than on the other days. That usually means the members disagree about <b>when</b> (or where) a system arrives, not just how strong it is.'
-    : uncertainDim === 'Amplitude / Magnitude'
-    ? 'The members broadly agree on which days are active but not on <b>how much</b> falls. The amount is the shaky part.'
-    : 'No single day or amount stands out as the main source of disagreement.';
-  const shortTxt = shortSys.length ? ` ${shortSys.map(s => s.lbl).join(', ')} only reaches ${shortSys.map(s => s.dn + ' days').join(' / ')}, so ${shortSys.length > 1 ? 'they are' : 'it is'} drawn as a dot but left out of ALL.` : '';
-  const peakTxt = bDays[peakDayIdx] ? ` The heaviest day on average is ${escapeHtml(formatWeekdayShort(bDays[peakDayIdx].date))}.` : '';
+  const shortTxt = shortSys.length ? ` Excluded from ALL (shorter horizon): ${shortSys.map(s => `${s.lbl} (${s.dn}d)`).join(', ')}.` : '';
+  const peakDayObj = bDays[peakDayIdx];
+  const peakDayLabel = peakDayObj ? formatWeekdayShort(peakDayObj.date) : null;
+  const peakSpreadRatio = avgDaySpread > 1e-6 ? peakDaySpread / avgDaySpread : 0;
 
+  // Identify standout systems currently on the radar
+  const byMeanDesc = [...activeSys].sort((a, b) => b.mean - a.mean);
+  const byEnvDesc = [...activeSys].sort((a, b) => b.env - a.env);
+  const bySkewDesc = [...activeSys].sort((a, b) => b.skew - a.skew);
+  const byDistDesc = [...activeSys].map(s => ({
+    s,
+    dEnv: s.env - gEnv,
+    dSkew: s.skew - skewRatio,
+    dist: Math.hypot((s.env - gEnv) / Math.max(0.01, spreadRef), s.skew - skewRatio)
+  })).sort((a, b) => b.dist - a.dist);
+  const topOutlier = byDistDesc[0] || null;
+  const meanHi = byMeanDesc[0], meanLo = byMeanDesc[byMeanDesc.length - 1];
+  const maxSpreadSys = byEnvDesc[0], maxSkewSys = bySkewDesc[0];
+
+  const sysCompareRows = activeSys.map(s => {
+    const col = sysDarkColors[s.lbl] || '#475569';
+    const dE = s.env - gEnv;
+    const dS = s.skew - skewRatio;
+    const zoneTag = (s.env >= spreadRef || s.iqr >= spreadRef * 0.55)
+      ? ((s.skew >= TAIL_CFG.kellySkew || s.tailShare >= TAIL_CFG.tailProb) ? 'High Risk' : 'Broad')
+      : ((s.skew >= TAIL_CFG.kellySkew || s.tailShare >= TAIL_CFG.tailProb) ? 'Cliff/Tail' : 'Tight');
+    return `<div class="grid grid-cols-12 items-center gap-1 py-1 border-t border-slate-100 text-[10.5px] font-mono">
+      <div class="col-span-3 flex items-center gap-1.5 font-sans font-bold text-slate-800 truncate"><i class="w-2 h-2 rounded-full shrink-0" style="background:${col}"></i>${s.lbl}</div>
+      <div class="col-span-3 text-right text-slate-700">${fmt(s.env)}″ <span class="text-[9.5px] text-slate-400">(${dE >= 0 ? '+' : ''}${fmt(dE)})</span></div>
+      <div class="col-span-2 text-right ${s.skew >= TAIL_CFG.kellySkew ? 'font-bold text-amber-700' : 'text-slate-700'}">${s.skew >= 0 ? '+' : ''}${s.skew.toFixed(2)}</div>
+      <div class="col-span-2 text-right text-slate-700">${Math.round(s.tailShare * 100)}%</div>
+      <div class="col-span-2 text-right font-sans text-[10px] font-semibold text-slate-600">${zoneTag}</div>
+    </div>`;
+  }).join('');
+
+  const topSkewDay = skewedDays[0] || null;
 
   const sysCards = (fullSys.length ? fullSys : sysStats).map(s => {
     const p10P = Math.min(100, Math.max(0, (s.p10 / scaleMax) * 100));
@@ -3081,46 +3092,66 @@ function renderRunShiftCard() {
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${regimeTone}">${escapeHtml(regimeLabel)}</span>
         </div>
         ${radarSvg}
-        <p class="text-[10px] text-slate-500 leading-snug"><b class="text-slate-700">ALL</b> (gold ring) = equal-weighted average across models (each system gets equal weight); the coloured dots are the individual systems, joined to it by dashed lines.</p>
         <div class="grid grid-cols-4 gap-1.5 font-mono text-center">
-          <div class="rounded-lg bg-white border border-amber-200/80 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500 ">Kelly Skew</div><div class="text-xs font-bold text-amber-700">${skewRatio >= 0 ? '+' : ''}${skewRatio.toFixed(2)}</div></div>
-          <div class="rounded-lg bg-white border border-sky-200/80 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500 ">Tail %</div><div class="text-xs font-bold text-sky-700">${Math.round(tailProb * 100)}%</div></div>
-          <div class="rounded-lg bg-white border border-rose-200/80 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500 ">ES₉₀ Avg</div><div class="text-xs font-bold text-rose-700">${gES90.toFixed(dec)}″</div></div>
-          <div class="rounded-lg bg-white border border-slate-200 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500 ">Max Mbr</div><div class="text-xs font-bold text-slate-900">${gMax.toFixed(dec)}″</div></div>
+          <div class="rounded-lg bg-white border border-amber-200/80 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500">Kelly Skew</div><div class="text-xs font-bold text-amber-700">${skewRatio >= 0 ? '+' : ''}${skewRatio.toFixed(2)}</div></div>
+          <div class="rounded-lg bg-white border border-sky-200/80 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500">Tail %</div><div class="text-xs font-bold text-sky-700">${tailPct}%</div></div>
+          <div class="rounded-lg bg-white border border-rose-200/80 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500">ES₉₀ Avg</div><div class="text-xs font-bold text-rose-700">${gES90.toFixed(dec)}″</div></div>
+          <div class="rounded-lg bg-white border border-slate-200 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500">Max Mbr</div><div class="text-xs font-bold text-slate-900">${gMax.toFixed(dec)}″</div></div>
         </div>
-        <div class="space-y-1 text-[10.5px] text-slate-600 leading-snug">
-          <p><b class="text-slate-800">Kelly Skew:</b> quantile skewness (P90 + P10 − 2·Med) ÷ (P90 − P10) on a bounded [−1, +1] scale. Handles dry/near-zero medians cleanly without blowing up.</p>
-          <p><b class="text-slate-800">Tail %:</b> share of members at or above ${fmt(tailCut)}″ (the bigger of P90 or twice the median, and at least ${thrTxt}″). Over ${Math.round(TAIL_CFG.tailProb * 100)}% flags an active tail.</p>
-          <p><b class="text-slate-800">ES₉₀ Avg:</b> the average of the heaviest 10% of members. It shows what the wet end looks like on average, and it is steadier than a single max.</p>
-          <p><b class="text-slate-800">Max Mbr:</b> the single biggest member out of ${totalMembers}. Treat it as the ceiling of what the ensemble can imagine, not a forecast.</p>
-        </div>
+        <p class="text-[10px] text-slate-500 leading-snug"><b class="text-slate-700">ALL</b> (gold ring) = equal-weight avg of systems. Kelly Skew (−1 to +1) tracks tail asymmetry; Tail % = share ≥ ${fmt(tailCut)}″; ES₉₀ = top-10% average.</p>
       </div>
       <div class="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-3 flex flex-col gap-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-[11px] font-bold text-slate-700">How to read the Tail Radar</span>
-          <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">Main uncertainty: ${uncertainDim}</span>
+          <span class="text-[11px] font-bold text-slate-700">Current Radar Readout · ${escapeHtml(metricLabel)} (${wd}d)</span>
+          <span class="font-mono text-[10.5px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">Driver: ${uncertainDim}</span>
         </div>
         <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 leading-snug">
-          <b class="text-slate-900">Right now:</b> the blend (ALL) sits at <b>${fmt(gEnv)}″</b> of spread and <b>${skewRatio >= 0 ? '+' : ''}${skewRatio.toFixed(2)}</b> Kelly skew, so the badge reads <b>${escapeHtml(regimeLabel)}</b>. ${escapeHtml(regimeGuidance)} ${tailCount} of ${totalMembers} members (${tailPct}%) land in the tail.${lowMed ? ' Most members are close to dry, so the skew number is a stand-in value rather than a true ratio.' : ''}
+          <b class="text-slate-900">${escapeHtml(regimeLabel)} (Index ${riskScore} · ${riskLevel}):</b> ${escapeHtml(regimeGuidance)} <b>ALL</b> plots at <b>${fmt(gEnv)}″</b> P10–P90 spread (ref ${fmt(spreadRef)}″) and <b>${skewRatio >= 0 ? '+' : ''}${skewRatio.toFixed(2)}</b> Kelly skew (ref +${TAIL_CFG.kellySkew.toFixed(2)}), with <b>${tailCount}/${totalMembers}</b> members (${tailPct}%) ≥ ${fmt(tailCut)}″.${lowMed ? ' Near-dry median makes skew noisy.' : ''}
         </div>
-        <p class="text-[11.5px] text-slate-600 leading-snug"><b class="text-slate-800">What the dots are.</b> Each dot is one forecast system (EPS, AIFS, GEFS, GOOGLE). For every member we add up ${escapeHtml(metricLabel.toLowerCase())} over the next ${wd} days, then ask how much those totals agree. The gold-ringed <b>ALL</b> dot weights each model system equally (rather than pooling raw member counts), and the dashed lines tie each system back to it. A long line means that system sees things differently from the rest.${shortTxt}</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div class="rounded-lg border border-slate-200 p-2.5">
-            <div class="text-[11px] font-bold text-slate-700">Left to right: spread</div>
-            <p class="text-[11px] text-slate-600 leading-snug mt-1">Line up all ${totalMembers} member totals from smallest to largest. P10 is the total that 1 in 10 members falls below, and P90 is the total that 9 in 10 stay under. The gap between them (${fmt(gP10)}″ to ${fmt(gP90)}″, so ${fmt(gEnv)}″) is the spread, the width of the “reasonable range.” Wide means the models disagree on the amount. The vertical dashed line is at ${fmt(spreadRef)}″.</p>
+          <div class="rounded-lg border border-slate-200 p-2.5 space-y-1">
+            <div class="text-[11px] font-bold text-slate-700">Range &amp; Central Values</div>
+            <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-slate-600">
+              <span>Mean: <b class="text-slate-900">${fmt(gMean)}″</b></span>
+              <span>Median: <b class="text-slate-900">${fmt(gMed)}″</b></span>
+              <span>P10–P90: <b class="text-slate-900">${fmt(gP10)}–${fmt(gP90)}″</b></span>
+              <span>IQR: <b class="text-slate-900">${fmt(gP25)}–${fmt(gP75)}″</b></span>
+              <span>P95: <b class="text-slate-900">${fmt(gP95)}″</b></span>
+              <span>Std Dev: <b class="text-slate-900">${fmt(gStd)}″</b></span>
+            </div>
           </div>
-          <div class="rounded-lg border border-slate-200 p-2.5">
-            <div class="text-[11px] font-bold text-slate-700">Bottom to top: skew</div>
-            <p class="text-[11px] text-slate-600 leading-snug mt-1">The median (${fmt(gMed)}″) is the typical member. Kelly skew is (P90 + P10 − 2·Med) ÷ (P90 − P10) = ${skewRatio >= 0 ? '+' : ''}${skewRatio.toFixed(2)} (bounded −1 to +1; Bowley IQR skew is ${bowleySkew >= 0 ? '+' : ''}${bowleySkew.toFixed(2)}). Positive values mean a longer upper tail without dividing by zero on dry weeks. The horizontal dashed line is at +${TAIL_CFG.kellySkew.toFixed(2)}.</p>
+          <div class="rounded-lg border border-slate-200 p-2.5 space-y-1">
+            <div class="text-[11px] font-bold text-slate-700">Tail &amp; Peak Signals</div>
+            <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-slate-600">
+              <span>Bowley: <b class="text-slate-900">${bowleySkew >= 0 ? '+' : ''}${bowleySkew.toFixed(2)}</b></span>
+              <span>Kelly₉₅: <b class="text-slate-900">${skew95 >= 0 ? '+' : ''}${skew95.toFixed(2)}</b></span>
+              <span>ES₉₀/Med: <b class="text-slate-900">${gMed > 0.01 ? (gES90 / gMed).toFixed(1) + '×' : '—'}</b></span>
+              <span>Max/P90: <b class="text-slate-900">${gP90 > 0.01 ? (gMax / gP90).toFixed(1) + '×' : '—'}</b></span>
+              <span class="col-span-2 truncate">Heaviest day: <b class="text-slate-900">${peakDayLabel ? `${escapeHtml(peakDayLabel)} (${fmt(Math.max(0, peakDayMean))}″ avg)` : '—'}</b></span>
+              <span class="col-span-2 truncate">Peak spread: <b class="text-slate-900">${fmt(peakDaySpread)}″</b>${peakSpreadRatio > 0 ? ` (${peakSpreadRatio.toFixed(1)}× daily avg)` : ''}</span>
+            </div>
           </div>
         </div>
-        <div>
-          <div class="text-[11px] font-bold text-slate-700 mb-1">The four corners (same layout as the scope)</div>
-          <div class="grid grid-cols-2 gap-2">${zoneHtml}</div>
+        <div class="rounded-lg border border-slate-200 px-2.5 py-2">
+          <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
+            <span class="text-[11px] font-bold text-slate-700">Systems vs. ALL</span>
+            <span class="text-[10px] font-mono text-slate-500">Mean gap: <b>${fmt(sysDiv)}″</b> (${meanLo.lbl} ${fmt(meanLo.mean)}″ – ${meanHi.lbl} ${fmt(meanHi.mean)}″)</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1 text-[9.5px] font-semibold text-slate-400 uppercase pb-0.5">
+            <div class="col-span-3">System</div>
+            <div class="col-span-3 text-right">Spread (Δ)</div>
+            <div class="col-span-2 text-right">Kelly</div>
+            <div class="col-span-2 text-right">Tail %</div>
+            <div class="col-span-2 text-right">Corner</div>
+          </div>
+          ${sysCompareRows}
+          <p class="text-[10.5px] text-slate-600 leading-snug mt-1.5 pt-1.5 border-t border-slate-100">
+            ${topOutlier ? `<b>Furthest from ALL:</b> ${topOutlier.s.lbl} (${topOutlier.dEnv >= 0 ? '+' : ''}${fmt(topOutlier.dEnv)}″ spread, ${topOutlier.dSkew >= 0 ? '+' : ''}${topOutlier.dSkew.toFixed(2)} skew). ` : ''}<b>Widest:</b> ${maxSpreadSys.lbl} (${fmt(maxSpreadSys.env)}″). <b>Most skewed:</b> ${maxSkewSys.lbl} (${maxSkewSys.skew >= 0 ? '+' : ''}${maxSkewSys.skew.toFixed(2)}).${topSkewDay ? ` <b>Top blowout day:</b> ${escapeHtml(formatWeekdayShort(topSkewDay.date))} (${fmt(topSkewDay.med)}→${fmt(topSkewDay.max)}″, ${topSkewDay.ratio.toFixed(1)}×).` : ''}${shortTxt}
+          </p>
         </div>
-        <p class="text-[11.5px] text-slate-600 leading-snug"><b class="text-slate-800">What’s driving it.</b> ${uncertText}${peakTxt} Averages for context: mean ${fmt(gMean)}″, median ${fmt(gMed)}″, P95 ${fmt(gP95)}″ (Kelly₉₅ ${skew95 >= 0 ? '+' : ''}${skew95.toFixed(2)}).</p>
-        <p class="text-[11.5px] text-slate-600 leading-snug"><b class="text-slate-800">Tail Index.</b> The score in the card header (${riskScore}, ${riskLevel}) rolls skew, tail share, spread, two-cluster splits and “tight but the systems disagree” into one 0–100 number. Use it as a quick heads-up gauge, not as a probability.</p>
-        <p class="text-[10.5px] text-slate-500 leading-snug border-t border-slate-200 pt-2">Fine print: the faint rings, rays and the blue sweep from the corner are only distance guides (farther from the bottom-left corner means less certain). Hover a dot for its exact numbers. The zone lines and Tail Index are rule-of-thumb thresholds, not verified against past storms. The corner badge also checks the interquartile range and the tail share, so it can occasionally land in a different corner than the dot’s exact position. Switch Liquid, Snow or Rain above and everything here recalculates.</p>
+        <p class="text-[10px] text-slate-500 leading-snug border-t border-slate-200 pt-1.5">
+          <b>Corners:</b> Tight Core (agree, low tail) · Broad Spread (wide, balanced) · Cliff/Tail (tight core, upside outliers) · High Risk (wide + heavy upside). Thresholds and Tail Index (0–100) are uncalibrated heuristics.
+        </p>
       </div>
     </div>
     ${tailChips ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-600"><span class="font-bold text-[10px] text-slate-500 mr-0.5">Tail Trigger Days:</span>${tailChips}</div>` : ''}
