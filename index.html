@@ -780,10 +780,6 @@ section{max-width:100%!important}
 <button id="btn-bufr-win-168" type="button" onclick="setBufrWindow(168)">168h</button>
 <button id="btn-bufr-win-240" type="button" onclick="setBufrWindow(240)">240h</button>
 </div>
-<div class="wg-seg" role="group" aria-label="BUFR Y-axis scale">
-<button id="btn-bufr-scale-shared" type="button" onclick="setBufrScaleMode('shared')">Shared Y</button>
-<button id="btn-bufr-scale-auto" type="button" onclick="setBufrScaleMode('auto')">Auto Y</button>
-</div>
 <button id="btn-bufr-cum" type="button" onclick="toggleBufrCumOverlay()" class="wg-toggle-btn" aria-pressed="false" title="Overlay cumulative L.E. step-line inside each row"><i></i><span>Cumul.</span></button>
 </div>
 </div>
@@ -804,7 +800,7 @@ section{max-width:100%!important}
 <span class="inline-flex items-center gap-1 text-pink-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-pink-600" style="background:repeating-linear-gradient(-45deg,#ec4899,#ec4899 2px,#fbcfe8 2px,#fbcfe8 4px)"></i>Mix / Freezing rain / Sleet</span>
 <span class="inline-flex items-center gap-1 text-slate-500"><i class="w-2.5 h-2.5 rounded-[2px] bg-slate-300 inline-block"></i>NO DATA</span>
 </div>
-<div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared Y-axis across rows · bars in inches L.E.</div>
+<div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared hourly scale: 0–0.50 in/h L.E. · 168h window · grey hatch = NO DATA</div>
 </div>
 </section>
 
@@ -8142,15 +8138,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ======================== BUFR-STYLE MODEL PRECIP COMPARISON ======================== */
-const BUFR_STATE = { mode: 'det', days: 10, windowHours: 84, scaleMode: 'shared', showCum: false, hoverIdx: null, geom: null, _ro: null };
+const BUFR_WINDOWS = [48, 84, 120, 168, 240];
+const BUFR_Y_MAX = 0.5; // fixed shared hourly scale: 0–0.50 in/h L.E. (taller bars are clipped and capped)
+const BUFR_STATE = { windowHours: 168, showCum: false, geom: null, _ro: null };
 function syncBufrControls() {
-  [48, 84, 120, 168, 240].forEach(h => {
+  BUFR_WINDOWS.forEach(h => {
     const b = document.getElementById(`btn-bufr-win-${h}`);
     if (b) b.className = BUFR_STATE.windowHours === h ? 'on' : '';
-  });
-  ['shared', 'auto'].forEach(m => {
-    const b = document.getElementById(`btn-bufr-scale-${m}`);
-    if (b) b.className = BUFR_STATE.scaleMode === m ? 'on' : '';
   });
   const cBtn = document.getElementById('btn-bufr-cum');
   if (cBtn) {
@@ -8159,15 +8153,8 @@ function syncBufrControls() {
   }
 }
 function setBufrWindow(hrs) {
-  if (![48, 84, 120, 168, 240].includes(hrs)) return;
+  if (!BUFR_WINDOWS.includes(hrs)) return;
   BUFR_STATE.windowHours = hrs;
-  BUFR_STATE.days = Math.ceil(hrs / 24);
-  syncBufrControls();
-  renderBufrComparison();
-}
-function setBufrScaleMode(mode) {
-  if (mode !== 'shared' && mode !== 'auto') return;
-  BUFR_STATE.scaleMode = mode;
   syncBufrControls();
   renderBufrComparison();
 }
@@ -8176,10 +8163,6 @@ function toggleBufrCumOverlay() {
   syncBufrControls();
   renderBufrComparison();
 }
-const BUFR_MAX_RUNS = 6;
-const _bufrBackfillTried = new Set();
-let _bufrBackfillInFlight = false;
-
 function _bufrStripDate(s) { return s ? String(s).replace(/^.*?(\d{1,2})z\s*$/i, '$1Z') : s; } // drop "Dec 17" prefix, keep "18Z"
 function _bufrRunTag(metaKey) {
   const s = _bufrStripDate(formatRunInitStamp(STATE.modelRunsMeta?.[metaKey]));
@@ -8187,9 +8170,6 @@ function _bufrRunTag(metaKey) {
 }
 
 // BUFR cycle history is sourced from ./bufr-history.json (updated by .github/workflows/update-bufr.yml), not localStorage.
-function _bufrLoadHist() {
-  return {};
-}
 
 function _bufrExtractCycleHour(runTag, initTs) {
   if (initTs) return new Date(initTs * 1000).getUTCHours();
@@ -8400,10 +8380,9 @@ function renderBufrComparison() {
   let startIdx = h.time.findIndex(t => t >= nowIso);
   if (startIdx === -1) startIdx = 0;
 
-  const hoursCount = BUFR_STATE.windowHours || (BUFR_STATE.days === 3 ? 84 : BUFR_STATE.days * 24);
+  const hoursCount = BUFR_STATE.windowHours;
   const endIdx = Math.min(startIdx + hoursCount, h.time.length);
   const timesH = h.time.slice(startIdx, endIdx);
-  const daysList = (STATE.rawData.daily?.time || []).slice(0, Math.ceil(hoursCount / 24));
 
   const getHourlySnowUnit = (id, fallbackUnit) => {
     const u = STATE.rawData?.hourly_units?.[`snowfall_${id}`];
@@ -8513,18 +8492,7 @@ function renderBufrComparison() {
     return;
   }
 
-  const maxHourlyVal = Math.max(
-    0.10,
-    ...rows.filter(r => !r.isDaily).flatMap(r => r.bars.map(b => b ? b.val : 0))
-  );
-  const niceMax = v => {
-    if (v <= 0.15) return 0.15;
-    if (v <= 0.25) return 0.3;
-    if (v <= 0.5) return 0.5;
-    if (v <= 1.0) return 1.0;
-    return Math.ceil(v * 2) / 2;
-  };
-  const sharedYMax = niceMax(maxHourlyVal * 1.15);
+  const yMax = BUFR_Y_MAX;
 
   const rowH = 48;
   const padTop = 22;
@@ -8579,9 +8547,8 @@ function renderBufrComparison() {
 
   const scaleNote = document.getElementById('bufr-scale-note');
   if (scaleNote) {
-    scaleNote.textContent = BUFR_STATE.scaleMode === 'auto'
-      ? `Auto Y-axis per row · ${hoursCount}h window · grey hatch = NO DATA`
-      : `Shared hourly scale: 0–${sharedYMax.toFixed(2)} in/h L.E. · ${hoursCount}h window · grey hatch = NO DATA`;
+    scaleNote.textContent = `Shared hourly scale: 0–${yMax.toFixed(2)} in/h L.E. · ${hoursCount}h window · grey hatch = NO DATA`;
+    scaleNote.textContent += ' · bars over scale are capped';
     if (BUFR_STATE.showCum) scaleNote.textContent += ' · dashed line = cumulative L.E.';
     if (_bufrSnapshotApplies(window.BUFR_SNAPSHOT) && window.BUFR_SNAPSHOT.updatedAt) {
       const upd = new Date(window.BUFR_SNAPSHOT.updatedAt);
@@ -8621,7 +8588,9 @@ function renderBufrComparison() {
       const [y, m, d] = iso.split('-').map(Number);
       const mon = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' }).toUpperCase();
       const segW = (e - s) * colWTick;
-      dayTicks.push({ x: leftPad + s * colWTick, w: segW, lbl: ((e - s) >= 5 && segW >= 36) ? `${d} ${mon}` : '' });
+      // Full "20 DEC" when there is room, just the day number on narrow screens, nothing for sliver days
+      const lbl = (e - s) < 5 ? '' : segW >= 44 ? `${d} ${mon}` : segW >= 18 ? String(d) : '';
+      dayTicks.push({ x: leftPad + s * colWTick, w: segW, lbl });
     };
     let segStart = 0;
     for (let i = 1; i < timesH.length; i++) {
@@ -8668,18 +8637,16 @@ function renderBufrComparison() {
   // Draw each stacked row
   rows.forEach((row, rIdx) => {
     const ry = padTop + rIdx * rowH;
-    const rowMaxRaw = Math.max(0.10, ...row.bars.map(b => b ? b.val : 0));
-    const yMax = BUFR_STATE.scaleMode === 'auto' ? niceMax(rowMaxRaw * 1.15) : sharedYMax;
     const innerPadT = 4, innerPadB = 2;
     const innerH = rowH - innerPadT - innerPadB;
     const yZero = ry + rowH - innerPadB;
 
-    // Y-axis horizontal reference gridlines
-    [0.5, 1.0].forEach(frac => {
-      const py = yZero - frac * innerH;
+    // Y-axis reference gridlines at half scale (0.25 in/h, dashed) and full scale (0.50 in/h, solid)
+    [yMax / 2, yMax].forEach(v => {
+      const py = yZero - (v / yMax) * innerH;
       ctx.save();
       ctx.strokeStyle = '#e2e8f0';
-      ctx.setLineDash(frac === 1.0 ? [] : [2, 3]);
+      ctx.setLineDash(v === yMax ? [] : [2, 3]);
       ctx.lineWidth = 0.9;
       ctx.beginPath(); ctx.moveTo(leftPad, py); ctx.lineTo(leftPad + plotW, py); ctx.stroke();
       ctx.restore();
@@ -8712,8 +8679,14 @@ function renderBufrComparison() {
         if (BUFR_STATE.showCum) cumPoints.push({ x: bx + colW / 2, cum: cumVal });
         if (b.val >= 0.004 && b.phase) {
           const hPx = Math.max(2, Math.min(innerH, (b.val / yMax) * innerH));
+          const bw = Math.max(1, colW - (colW > 3 ? 0.35 : 0.1));
           ctx.fillStyle = b.phase === 'mix' ? (mixPat || b.color) : b.color;
-          ctx.fillRect(bx, yZero - hPx, Math.max(1, colW - (colW > 3 ? 0.35 : 0.1)), hPx);
+          ctx.fillRect(bx, yZero - hPx, bw, hPx);
+          // Bars above the fixed scale are clipped: mark them with a dark cap so the clipping is visible
+          if (b.val > yMax) {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(bx, yZero - innerH, bw, 1.5);
+          }
         }
       }
     }
@@ -8741,7 +8714,7 @@ function renderBufrComparison() {
   });
 
   // Save geometry for hover tooltip
-  BUFR_STATE.geom = { W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, daysList, hoursCount };
+  BUFR_STATE.geom = { W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount };
 
   // Bind hover tooltip clamped to scroll container viewport
   if (!canvas.dataset.bound) {
@@ -8821,6 +8794,7 @@ function renderBufrComparison() {
 
 loadUrlState();
 applyInitialControlUI();
+syncBufrControls();
 initLocationSearch();
 initMeteogramInteractions();
 initPrecipEnsInteractions();
@@ -8850,7 +8824,6 @@ async function hydrateBufrFromSnapshot() {
   const snapshot = await loadBufrHistorySnapshot();
   if (!snapshot || !snapshot.models) return;
   window.BUFR_SNAPSHOT = snapshot;
-  window.BUFR_HISTORY = snapshot.models; // kept for backwards compatibility
   if (STATE.rawData) renderBufrComparison();
 }
 
@@ -8984,8 +8957,7 @@ function initCanvasKeyboardNav() {
   const specs = [
     ['ensembleMeteogramCanvas', () => STATE.meteogramGeometry?.count || 15, i => { if (typeof setHoveredDay === 'function') setHoveredDay(i); }],
     ['precipEnsCanvas', () => STATE.precipGeometry?.count || 15, i => { if (typeof setHoveredPrecipDay === 'function') setHoveredPrecipDay(i); }],
-    ['wg-canvas', () => (typeof WG !== 'undefined' && WG.g?.data?.length) || STATE.hourlyZoomHours || 48, i => { if (typeof WG !== 'undefined') { WG.pinnedIdx = i; if (typeof drawWg === 'function') drawWg(i); } }],
-    ['bufrComparisonCanvas', () => 48, () => {}]
+    ['wg-canvas', () => (typeof WG !== 'undefined' && WG.g?.data?.length) || STATE.hourlyZoomHours || 48, i => { if (typeof WG !== 'undefined') { WG.pinnedIdx = i; if (typeof drawWg === 'function') drawWg(i); } }]
   ];
   specs.forEach(([id, getLen, onStep]) => {
     const el = document.getElementById(id);
