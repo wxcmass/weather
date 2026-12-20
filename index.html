@@ -1820,12 +1820,22 @@ for (const initMs of candidateInits) {
   if (parentSignal?.aborted) return null;
   const iso = new Date(initMs).toISOString().slice(0, 16);
   const url = `https://single-runs-api.open-meteo.com/v1/forecast?latitude=${STATE.lat}&longitude=${STATE.lon}&daily=${BASE_DAILY}&hourly=${BASE_HOURLY}&models=ncep_rrfs_conus&run=${iso}&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph&timezone=${tzEnc}&forecast_days=4`;
-  try {
-    const j = await dedupedFetchJson(url, { signal: parentSignal }, 15000);
-    const temps = (j.hourly?.temperature_2m_ncep_rrfs_conus || j.hourly?.temperature_2m || []);
-    if (temps.filter(v => v != null).length >= 24) return { payload: j, runIso: iso, initSec: Math.floor(initMs / 1000) };
-  } catch (e) {
-    if ((e.name === 'AbortError' && parentSignal?.aborted) || e.status === 429 || e.isRateLimitLockout) return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const j = await dedupedFetchJson(url, { signal: parentSignal }, 15000);
+      const temps = (j.hourly?.temperature_2m_ncep_rrfs_conus || j.hourly?.temperature_2m || []);
+      const nValid = temps.filter(v => v != null).length;
+      if (nValid >= 24) { STATE.rrfsLastError = null; return { payload: j, runIso: iso, initSec: Math.floor(initMs / 1000) }; }
+      STATE.rrfsLastError = { at: Date.now(), iso, msg: `only ${nValid} valid hourly temps returned` };
+      console.warn('[RRFS 84h]', iso, STATE.rrfsLastError.msg);
+      break; // data simply isn't served yet; retrying immediately won't help
+    } catch (e) {
+      if ((e.name === 'AbortError' && parentSignal?.aborted) || e.status === 429 || e.isRateLimitLockout) return null;
+      STATE.rrfsLastError = { at: Date.now(), iso, status: e.status || null, msg: e.message || String(e) };
+      console.warn('[RRFS 84h]', iso, 'attempt', attempt + 1, 'failed:', STATE.rrfsLastError.status || '', STATE.rrfsLastError.msg);
+      if (attempt === 0 && (!e.status || e.status >= 500)) { await new Promise(r => setTimeout(r, 1500)); continue; }
+      break;
+    }
   }
 }
 return null;
@@ -3179,9 +3189,14 @@ function hashDetModelPayload(payload, modelId) {
   if (!payload) return null;
   let h = 0x811c9dc5;
   const suf = `_${modelId}`;
+  const KNOWN_DET = ['ecmwf_ifs025', 'gfs_seamless', 'ncep_rrfs_conus', 'ncep_nbm_conus'];
   for (const sec of [payload.daily, payload.hourly]) {
     if (!sec) continue;
-    const keys = Object.keys(sec).filter(k => k === 'time' || k.endsWith(suf)).sort();
+    // Single-model requests (RRFS, NBM) come back WITHOUT the _model suffix. Previously those keys were
+    // skipped, so the hash covered only the time axis and every new run looked "identical" to the old one.
+    const allKeys = Object.keys(sec);
+    const isUnsuffixed = !allKeys.some(k => KNOWN_DET.some(m => k.endsWith(`_${m}`)));
+    const keys = allKeys.filter(k => k === 'time' || k.endsWith(suf) || (isUnsuffixed && k !== 'time')).sort();
     for (const k of keys) {
       h = fnv1aStreamUpdate(h, k);
       const arr = sec[k];
@@ -3892,7 +3907,9 @@ try {
             if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
             const rrSig = getRunSignature(getRrfsSynopticMeta(runsMeta?.RRFS)) || `syn_${rr84.initSec}`;
             let saveRrSig = rrSig;
-            if (!sameForecastContent(rrfs84Payload, rr84.payload)) {
+            // run= pins the exact cycle, so a different cycle than the cached one is always new data
+            const rrCachedSig = normalizeRrfsCachedSig(freshSnap.rrfs84Rec?.runSig || freshSnap.rrfsSlRec?.runSig || null);
+            if (rrCachedSig !== rrSig || !sameForecastContent(rrfs84Payload, rr84.payload)) {
               changedFeeds.push('RRFS');
               markFeedUpdated(locPrefix, 'rrfs');
               clearReplicaRetry('rrfs', rrSig, locPrefix);
@@ -6127,7 +6144,8 @@ const CacheHub = (() => {
         const prevSnap = await readStatus(locPrefix);
         if (rr84?.payload) {
           const rrSig = getRunSignature(getRrfsSynopticMeta(runsMeta?.RRFS)) || `syn_${rr84.initSec}`;
-          updated = !sameForecastContent(prevSnap.rrfs84Rec?.payload, rr84.payload);
+          const rrPrevSig = normalizeRrfsCachedSig(prevSnap.rrfs84Rec?.runSig || prevSnap.rrfsSlRec?.runSig || null);
+          updated = rrPrevSig !== rrSig || !sameForecastContent(prevSnap.rrfs84Rec?.payload, rr84.payload);
           await WxCache.idbSet(`${locPrefix}_rrfs84`, { payload: rr84.payload, runSig: updated ? rrSig : (prevSnap.rrfs84Rec?.runSig || null) });
           if (updated) { markFeedUpdated(locPrefix, 'rrfs'); clearReplicaRetry('rrfs', rrSig, locPrefix); }
         } else {
@@ -6217,7 +6235,7 @@ const CacheHub = (() => {
       { key: 'eps', group: 'ens', label: 'EPS', sub: '51 mbr', dot: 'bg-cyan-400', meta: meta.EPS, cachedSig: snap.epsEntry?.runSig, cachedInit: snap.epsEntry?.init || parseSigInit(snap.epsEntry?.runSig), updatedAt: fu.eps || snap.epsEntry?.savedAt },
       { key: 'aifs', group: 'ens', label: 'AIFS', sub: '51 mbr', dot: 'bg-indigo-500', meta: meta.AIFS, cachedSig: snap.aifsEntry?.runSig, cachedInit: snap.aifsEntry?.init || parseSigInit(snap.aifsEntry?.runSig), updatedAt: fu.aifs || snap.aifsEntry?.savedAt },
       { key: 'gefs', group: 'ens', label: 'GEFS', sub: '31 mbr · 10d', dot: 'bg-amber-400', meta: meta.GEFS, cachedSig: snap.gefsEntry?.runSig, cachedInit: snap.gefsEntry?.init || parseSigInit(snap.gefsEntry?.runSig), updatedAt: fu.gefs || snap.gefsEntry?.savedAt },
-      { key: 'wn2', group: 'ens', label: 'GOOGLE', sub: '64 mbr · 15d', dot: 'bg-rose-500', meta: meta.GOOGLE, cachedSig: snap.wn2Entry?.runSig || (snap.wn2Entry?.parsed ? (snap.wn2Entry?.init ? `${snap.wn2Entry.init}_0` : 'cached') : null), cachedInit: snap.wn2Entry?.init || parseSigInit(snap.wn2Entry?.runSig) || (meta.GOOGLE?.init && STATE.ensembleData?.weathernext2 ? meta.GOOGLE.init : null), updatedAt: fu.wn2 || snap.wn2Entry?.savedAt || STATE.ensembleSavedAt?.weathernext2 },
+      { key: 'wn2', group: 'ens', label: 'GOOGLE', sub: '64 mbr · 15d · 00z/12z', dot: 'bg-rose-500', meta: meta.GOOGLE, cachedSig: snap.wn2Entry?.runSig || (snap.wn2Entry?.parsed ? (snap.wn2Entry?.init ? `${snap.wn2Entry.init}_0` : 'cached') : null), cachedInit: snap.wn2Entry?.init || parseSigInit(snap.wn2Entry?.runSig) || (meta.GOOGLE?.init && STATE.ensembleData?.weathernext2 ? meta.GOOGLE.init : null), updatedAt: fu.wn2 || snap.wn2Entry?.savedAt || STATE.ensembleSavedAt?.weathernext2 },
     ];
   }
 
