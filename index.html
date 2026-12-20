@@ -976,6 +976,9 @@ const CONFIG = {
   PROPAGATION_BUFFER_SEC: 120,    // Wait 2 minutes for automatic polling (manual refresh bypasses instantly)
   REPLICA_RETRY_MS: 2 * 60 * 1000,   // Retry when meta.json flipped but API replica returned identical bytes
   REPLICA_MAX_RETRIES: 3,            // Stop auto-retrying after 3 identical replica responses per cycle
+  RRFS_PENDING_RETRY_MS: 15 * 60 * 1000, // RRFS 84h run not fully served yet: wait this long between automatic attempts
+  RRFS_FULL_HOURS: 72,               // An RRFS 84h cycle counts as complete once this many hourly steps hold data
+  RRFS_GIVE_UP_SEC: 9 * 3600,        // After this long past init, accept whatever Open-Meteo serves as complete
   ERROR_RETRY_MS: 3 * 60 * 1000,     // Backoff after a transient error on automatic polling
   METADATA_CHECK_INTERVAL_MS: 10 * 60 * 1000, // Periodic metadata check while tab is visible
   OBS_TTL_MS: 10 * 60 * 1000,        // NWS ASOS observation refresh interval
@@ -1837,7 +1840,7 @@ for (const initMs of candidateInits) {
       const j = await dedupedFetchJson(url, { signal: parentSignal }, 15000);
       const temps = (j.hourly?.temperature_2m_ncep_rrfs_conus || j.hourly?.temperature_2m || []);
       const nValid = temps.filter(v => v != null).length;
-      if (nValid >= 24) { STATE.rrfsLastError = null; return { payload: j, runIso: iso, initSec: Math.floor(initMs / 1000) }; }
+      if (nValid >= 24) { STATE.rrfsLastError = null; return { payload: j, runIso: iso, initSec: Math.floor(initMs / 1000), nValid }; }
       STATE.rrfsLastError = { at: Date.now(), iso, msg: `only ${nValid} valid hourly temps returned` };
       console.warn('[RRFS 84h]', iso, STATE.rrfsLastError.msg);
       break; // data simply isn't served yet; retrying immediately won't help
@@ -1850,7 +1853,8 @@ for (const initMs of candidateInits) {
     }
   }
 }
-return null;
+// Pinned cycle isn't served (or is too thin) yet. Say so, so callers can back off instead of silently re-flagging "Update Ready".
+return candidateInits.length ? { payload: null, unavailable: true, initSec: Math.floor(candidateInits[0] / 1000) } : null;
 }
 
 async function fetchDetSeparately(urls, parentSignal) {
@@ -3283,9 +3287,58 @@ function getRrfsSynopticMeta(rrfsMetaEntry) {
     synopticOnly: true
   };
 }
+/* ---- RRFS run-state helpers ----
+   Cached RRFS signature forms: "syn_<initSec>" (complete 84h cycle) or "syn_<initSec>_partial" (cycle only partly served when saved). */
+function rrfsSigInit(sig) {
+  const m = String(sig || '').match(/^(?:syn_|init_)?(\d+)/);
+  const n = m ? Number(m[1]) : null;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+function rrfsSigIsPartial(sig) { return /_partial$/.test(String(sig || '')); }
+function countRrfsValid(payload) {
+  const t = payload?.hourly?.temperature_2m_ncep_rrfs_conus || payload?.hourly?.temperature_2m || [];
+  let n = 0;
+  for (let i = 0; i < t.length; i++) if (t[i] != null) n++;
+  return n;
+}
+function rrfsPendingKey(sig, locPrefix) { return `wx_rrfs_wait_${locPrefix || WxCache.buildLocationCachePrefix()}_${sig}`; }
+function getRrfsPending(sig, locPrefix) {
+  if (!sig) return { attempts: 0, lastAt: 0 };
+  return WxCache.lsGet(rrfsPendingKey(sig, locPrefix)) || { attempts: 0, lastAt: 0 };
+}
+function noteRrfsPending(sig, locPrefix) {
+  if (!sig) return;
+  const prev = getRrfsPending(sig, locPrefix);
+  WxCache.lsSet(rrfsPendingKey(sig, locPrefix), { attempts: prev.attempts + 1, lastAt: Date.now() });
+}
+function clearRrfsPending(sig, locPrefix) {
+  if (!sig) return;
+  try { localStorage.removeItem(rrfsPendingKey(sig, locPrefix)); } catch (e) {}
+}
+/* Decide what to do with a freshly fetched RRFS cycle.
+   Returns { keep:true } to leave the cache alone, or { keep:false, sig, changed, partial } to save it. */
+function resolveRrfsFetch(rr84, prevRec) {
+  const newSig = `syn_${rr84.initSec}`;
+  const prevSig = normalizeRrfsCachedSig(prevRec?.runSig || null);
+  const prevInit = rrfsSigInit(prevSig);
+  if (prevInit && prevInit > rr84.initSec) return { keep: true, reason: 'cache_newer' };
+  const hasPrev = !!prevRec?.payload;
+  const prevPartial = rrfsSigIsPartial(prevSig);
+  const prevSameCyclePartial = prevSig === `${newSig}_partial`;
+  const nNew = rr84.nValid != null ? rr84.nValid : countRrfsValid(rr84.payload);
+  const nPrev = hasPrev ? countRrfsValid(prevRec.payload) : 0;
+  const ageSec = Date.now() / 1000 - rr84.initSec;
+  let complete = nNew >= CONFIG.RRFS_FULL_HOURS || ageSec > CONFIG.RRFS_GIVE_UP_SEC;
+  if (!complete && prevSameCyclePartial && nNew <= nPrev) complete = true;               // no further progress since last look
+  if (!complete && hasPrev && !prevPartial && nNew >= nPrev) complete = true;            // as long as the last complete cycle (shorter-horizon model)
+  if (!complete && hasPrev && !prevPartial && nPrev > nNew) return { keep: true, reason: 'incomplete_new_run' }; // keep the older but complete cycle
+  const sig = complete ? newSig : `${newSig}_partial`;
+  const changed = prevSig !== sig || !sameForecastContent(prevRec?.payload, rr84.payload);
+  return { keep: false, sig, changed, partial: !complete };
+}
 function normalizeRrfsCachedSig(sig) {
   if (!sig) return null;
-  if (String(sig).startsWith('syn_')) return sig;
+  if (String(sig).startsWith('syn_')) return sig;   // includes "syn_<init>_partial"
   const m = String(sig).match(/^(?:init_)?(\d+)/);
   if (!m) return sig;
   const initSec = Number(m[1]);
@@ -3524,8 +3577,23 @@ function isModelUpdateReady(metaEntry, cachedRunSig, isManualRefresh = false, fe
   if (cachedRunSig === latestSig) {
     return { shouldFetch: false, reason: 'up_to_date', isPendingPropagation: false, readyInSec: 0 };
   }
+  // RRFS: a cache that is already NEWER than the server metadata is never "behind" (metadata can briefly regress / replicas can lag)
+  if (feedKey === 'rrfs' && cachedRunSig) {
+    const cachedInit = rrfsSigInit(cachedRunSig);
+    if (cachedInit && cachedInit > metaEntry.init) {
+      return { shouldFetch: false, reason: 'up_to_date', isPendingPropagation: false, readyInSec: 0 };
+    }
+  }
   // Manual refresh or Update Now immediately bypasses buffer & replica-retry backoff
   if (!isManualRefresh) {
+    // RRFS: metadata is hourly but the pinned 84h cycle lags it. After a failed/incomplete attempt, wait before trying again.
+    if (feedKey === 'rrfs') {
+      const w = getRrfsPending(latestSig);
+      const waitLeftMs = w.lastAt ? CONFIG.RRFS_PENDING_RETRY_MS - (Date.now() - w.lastAt) : 0;
+      if (waitLeftMs > 0) {
+        return { shouldFetch: false, reason: 'rrfs_run_not_ready', isPendingPropagation: true, readyInSec: Math.ceil(waitLeftMs / 1000) };
+      }
+    }
     const nowSec = Math.floor(Date.now() / 1000);
     const availSec = metaEntry.avail || metaEntry.mod || metaEntry.init;
     const elapsed = nowSec - availSec;
@@ -3581,7 +3649,7 @@ function evaluateFeedNeeds(runsMeta, cacheSnapshot, isManualRefresh = false) {
   const anyNewerAvailableButUnfetched = (
     (runsMeta.ECMWF && getRunSignature(runsMeta.ECMWF) !== cacheSnapshot.detRec?.ecmwfRunSig && ecmwfCheck.reason !== 'replica_max_retries') ||
     (runsMeta.GFS && getRunSignature(runsMeta.GFS) !== cacheSnapshot.detRec?.gfsRunSig && gfsCheck.reason !== 'replica_max_retries') ||
-    (rrfsSynopticMeta && getRunSignature(rrfsSynopticMeta) !== cachedRrfsSig && rrfsCheck.reason !== 'replica_max_retries') ||
+    (rrfsSynopticMeta && rrfsCheck.reason !== 'up_to_date' && rrfsCheck.reason !== 'replica_max_retries') ||
     (runsMeta.NBM && getRunSignature(runsMeta.NBM) !== cacheSnapshot.nbmRec?.runSig && nbmCheck.reason !== 'replica_max_retries') ||
     (runsMeta.EPS && getRunSignature(runsMeta.EPS) !== cacheSnapshot.epsEntry?.runSig && epsCheck.reason !== 'replica_max_retries') ||
     (runsMeta.AIFS && getRunSignature(runsMeta.AIFS) !== cacheSnapshot.aifsEntry?.runSig && aifsCheck.reason !== 'replica_max_retries') ||
@@ -3948,23 +4016,34 @@ try {
           const rr84 = await fetchRrfs84h(ctrl.signal, runsMeta?.RRFS);
           if (rr84?.payload) {
             if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
-            const rrSig = getRunSignature(getRrfsSynopticMeta(runsMeta?.RRFS)) || `syn_${rr84.initSec}`;
-            let saveRrSig = rrSig;
-            // run= pins the exact cycle, so a different cycle than the cached one is always new data
-            const rrCachedSig = normalizeRrfsCachedSig(freshSnap.rrfs84Rec?.runSig || freshSnap.rrfsSlRec?.runSig || null);
-            if (rrCachedSig !== rrSig || !sameForecastContent(rrfs84Payload, rr84.payload)) {
-              changedFeeds.push('RRFS');
-              markFeedUpdated(locPrefix, 'rrfs');
-              clearReplicaRetry('rrfs', rrSig, locPrefix);
-            } else if (freshPlan.rrfsCheck?.shouldFetch) {
-              noteReplicaIdentical('rrfs', rrSig, locPrefix);
-              saveRrSig = freshSnap.rrfs84Rec?.runSig || null;
+            const rrRes = resolveRrfsFetch(rr84, freshSnap.rrfs84Rec);
+            const rrFetchedSig = `syn_${rr84.initSec}`;
+            if (rrRes.keep) {
+              // New cycle is still being written on Open-Meteo; keep the complete cycle we already have and check back later
+              noteRrfsPending(rrFetchedSig, locPrefix);
+            } else {
+              if (rrRes.changed) {
+                changedFeeds.push('RRFS');
+                markFeedUpdated(locPrefix, 'rrfs');
+              }
+              if (rrRes.partial) noteRrfsPending(rrFetchedSig, locPrefix); else clearRrfsPending(rrFetchedSig, locPrefix);
+              rrfs84Payload = rr84.payload;
+              await WxCache.idbSet(`${locPrefix}_rrfs84`, {
+                payload: rr84.payload,
+                runSig: rrRes.sig
+              });
             }
-            rrfs84Payload = rr84.payload;
-            await WxCache.idbSet(`${locPrefix}_rrfs84`, {
-              payload: rr84.payload,
-              runSig: saveRrSig
-            });
+          } else if (rr84?.unavailable) {
+            // Pinned cycle isn't served yet: remember the attempt so we back off instead of re-flagging "Update Ready" on every refresh
+            noteRrfsPending(`syn_${rr84.initSec}`, locPrefix);
+            if (!rrfs84Payload && !rrfsSlPayload && !ctrl.signal.aborted && !RateLimitGuard.getLockout()) {
+              const rrSl0 = await dedupedFetchJson(urls.rrfsSeamless, { signal: ctrl.signal });
+              if (rrSl0?.daily?.time?.length) {
+                changedFeeds.push('RRFS'); markFeedUpdated(locPrefix, 'rrfs');
+                rrfsSlPayload = rrSl0;
+                await WxCache.idbSet(`${locPrefix}_rrfs_seamless`, { payload: rrSl0, runSig: `syn_${rr84.initSec}_partial` });
+              }
+            }
           } else if (!rrfs84Payload && !rrfsSlPayload && !ctrl.signal.aborted && !RateLimitGuard.getLockout()) {
             // Only fall back to seamless RRFS when no cached RRFS payload exists at all
             const rrSl = await dedupedFetchJson(urls.rrfsSeamless, { signal: ctrl.signal });
@@ -6066,7 +6145,7 @@ const CacheHub = (() => {
       localStorage.removeItem(`wx_model_runs_meta_${CONFIG.CACHE_SCHEMA_VERSION}`);
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith(`wx_rep_${locPrefix}_`) || (k.startsWith('wx_missing_feed_') && k.includes(locPrefix)))) {
+        if (k && (k.startsWith(`wx_rep_${locPrefix}_`) || k.startsWith(`wx_rrfs_wait_${locPrefix}_`) || (k.startsWith('wx_missing_feed_') && k.includes(locPrefix)))) {
           localStorage.removeItem(k);
         }
       }
@@ -6159,6 +6238,7 @@ const CacheHub = (() => {
     try {
       const runsMeta = await fetchModelRuns(undefined, true);
       let updated = false;
+      let rrfsNote = null;
 
       if (feedKey === 'ecmwf' || feedKey === 'gfs') {
         let j = null;
@@ -6196,11 +6276,23 @@ const CacheHub = (() => {
         const rr84 = await fetchRrfs84h(undefined, runsMeta?.RRFS);
         const prevSnap = await readStatus(locPrefix);
         if (rr84?.payload) {
-          const rrSig = getRunSignature(getRrfsSynopticMeta(runsMeta?.RRFS)) || `syn_${rr84.initSec}`;
-          const rrPrevSig = normalizeRrfsCachedSig(prevSnap.rrfs84Rec?.runSig || prevSnap.rrfsSlRec?.runSig || null);
-          updated = rrPrevSig !== rrSig || !sameForecastContent(prevSnap.rrfs84Rec?.payload, rr84.payload);
-          await WxCache.idbSet(`${locPrefix}_rrfs84`, { payload: rr84.payload, runSig: updated ? rrSig : (prevSnap.rrfs84Rec?.runSig || null) });
-          if (updated) { markFeedUpdated(locPrefix, 'rrfs'); clearReplicaRetry('rrfs', rrSig, locPrefix); }
+          const rrRes = resolveRrfsFetch(rr84, prevSnap.rrfs84Rec);
+          const rrFetchedSig = `syn_${rr84.initSec}`;
+          if (rrRes.keep) {
+            noteRrfsPending(rrFetchedSig, locPrefix);
+            const prevZ = fmtCycleZ(rrfsSigInit(prevSnap.rrfs84Rec?.runSig));
+            const newZ = fmtCycleZ(rr84.initSec);
+            rrfsNote = rrRes.reason === 'cache_newer' ? 'RRFS is already current.' : `RRFS ${newZ} is still being written on Open-Meteo; keeping ${prevZ}.`;
+          } else {
+            updated = rrRes.changed;
+            await WxCache.idbSet(`${locPrefix}_rrfs84`, { payload: rr84.payload, runSig: rrRes.sig });
+            if (rrRes.partial) { noteRrfsPending(rrFetchedSig, locPrefix); rrfsNote = `RRFS ${fmtCycleZ(rr84.initSec)} is only partly served so far; will re-check shortly.`; }
+            else clearRrfsPending(rrFetchedSig, locPrefix);
+            if (updated) markFeedUpdated(locPrefix, 'rrfs');
+          }
+        } else if (rr84?.unavailable) {
+          noteRrfsPending(`syn_${rr84.initSec}`, locPrefix);
+          rrfsNote = `RRFS ${fmtCycleZ(rr84.initSec)} isn't served by Open-Meteo yet; keeping the cached run.`;
         } else {
           const rrSl = await dedupedFetchJson(urls.rrfsSeamless);
           if (rrSl?.daily?.time?.length) {
@@ -6264,6 +6356,8 @@ const CacheHub = (() => {
         notifyOtherTabsCacheUpdated(locPrefix);
         setNote(`${label} updated (${fmtStampLocal(new Date())}).`, 'emerald');
         showBanner(`${label} refreshed with new data.`, 'success');
+      } else if (rrfsNote) {
+        setNote(rrfsNote, 'amber');
       } else {
         setNote(`${label} is already current.`, 'slate');
       }
