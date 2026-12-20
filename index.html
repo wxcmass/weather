@@ -5136,10 +5136,10 @@ el.classList.toggle('bg-slate-50', i % 2 === 1);
 /* ===== STORM OUTLOOK ENGINE: windows, confidence, run shift (shares the snowfall-suite member model) ===== */
 // Thresholds come from the old Storm Windows logic. A day is "active" when enough of each ensemble agrees (every member counts equally; GEFS uses gfs_seamless through 15d, and any incomplete member still drops out).
 const STM = {
-  SNOW: [{ amt: 1, pct: .35 }, { amt: 3, pct: .25 }, { amt: 6, pct: .15 }], // balanced ensemble share for snow signals
-  RAIN: { amt: .25, pct: .45 },                                             // meaningful daily rain across ensembles
-  MIX: { liq: .20, pct: .40, share: .20 },                                  // wintry mix: liquid equiv. with notable snow share
-  EDGE: { liq: .10, pct: .30 },                                             // light precip that may extend a window by one day
+  SNOW: [{ amt: .75, pct: .25 }, { amt: 1, pct: .25 }, { amt: 3, pct: .18 }, { amt: 6, pct: .10 }], // loosened ensemble share for snow signals
+  RAIN: { amt: .15, pct: .30 },                                             // loosened daily rain threshold across ensembles
+  MIX: { liq: .15, pct: .30, share: .15 },                                  // loosened wintry mix: liquid equiv. with snow share
+  EDGE: { liq: .07, pct: .22 },                                             // light precip that may extend a window by one day
   SWR: 10                                                                   // fallback snow-to-liquid ratio, used only when member temperatures are missing (see stmSwr)
 };
 const stmSum = a => a.reduce((x, y) => x + y, 0);
@@ -5200,7 +5200,7 @@ function stmWindow(M, ds, a, b) {
   if (lc > fc && ds[fc].share < .3 && ds[lc].share > .7) type = 'Rain → snow';
   else if (lc > fc && ds[fc].share > .7 && ds[lc].share < .3) type = 'Snow → rain';
   const snowy = ratio >= .25, pk = snowy ? 'S' : 'R', dec = snowy ? 1 : 2;
-  const keyDef = type === 'Snow' ? ['S', 1, 'snow ≥1 in'] : type === 'Rain' ? ['R', .25, 'rain ≥0.25 in'] : ['L', .20, 'liquid ≥0.20 in'];
+  const keyDef = type === 'Snow' ? ['S', .75, 'snow ≥0.75 in'] : type === 'Rain' ? ['R', .15, 'rain ≥0.15 in'] : ['L', .15, 'liquid ≥0.15 in'];
   const chance = stmBal(rows, keyDef[0], keyDef[1], srcs);
   const per = srcs.map(s => { const r = rows.filter(x => x.m.src === s.s); return r.length ? { nm: s.s, col: s.col, n: r.length, v: r.filter(x => x[keyDef[0]] >= keyDef[1] - 1e-9).length / r.length, amt: stmWQ(r, pk, .5), mean: stmAvg(r.map(x => x[pk])) } : null; }).filter(Boolean);
   const q = { p10: stmWQ(rows, pk, .1), p25: stmWQ(rows, pk, .25), med: stmWQ(rows, pk, .5), p75: stmWQ(rows, pk, .75), p90: stmWQ(rows, pk, .9) };
@@ -5396,7 +5396,7 @@ function renderOutlook() {
     <div class="stm-grid">${slotsHtml}</div>
     <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
       <span><b class="font-semibold text-slate-700">${dryDays}</b> of ${M.n} days outside any storm window${extraNote}</span>
-      <span class="text-[10.5px] text-slate-400">Thresholds (heuristic): snow ≥1″/3″/6″ · rain ≥0.25″ · mix ≥0.20″ liq</span>
+      <span class="text-[10.5px] text-slate-400">Thresholds (heuristic): snow ≥0.75″ (25%) / 3″ (18%) / 6″ (10%) · rain ≥0.15″ (30%) · mix ≥0.15″ liq (30%)</span>
     </div>`;
   stmSwarmCard();
 }
