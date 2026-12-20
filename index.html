@@ -2767,23 +2767,7 @@ function renderRunShiftCard() {
     const e = E[k];
     if (!e?.dates?.length) return null;
     const dn = Math.min(wd, e.dates.length);
-    const rm = e.rainM || [], sm = e.snowM || [];
-    const K = Math.max(rm[0]?.length || 0, sm[0]?.length || 0);
-    const totals = [];
-    for (let j = 0; j < K; j++) {
-      let s = 0, ok = false;
-      for (let i = 0; i < dn; i++) {
-        const rv = rm[i]?.[j], sv = sm[i]?.[j];
-        const tMx = e.maxM?.[i]?.[j], tMn = e.minM?.[i]?.[j];
-        const tAvg = (num(tMx) && num(tMn)) ? (Number(tMx) + Number(tMn)) / 2 : (num(tMx) ? Number(tMx) : (num(tMn) ? Number(tMn) : null));
-        const val = metric === 'rain' ? (num(rv) ? Number(rv) : null)
-          : metric === 'snow' ? (num(sv) ? Number(sv) : null)
-          : ((num(rv) || num(sv)) ? liquidEqIn(rv, sv, tAvg) : null);
-        if (val != null) { s += val; ok = true; }
-      }
-      if (ok) totals.push(s);
-    }
-    totals.sort((a, b) => a - b);
+    const totals = getCachedMemberTotals(e, dn, metric, false);
     if (!totals.length) return null;
     const mean = totals.reduce((a, b) => a + b, 0) / totals.length;
     const p10 = computeQuantile(totals, 0.10) || 0;
@@ -2887,26 +2871,7 @@ function renderRunShiftCard() {
   bDays.forEach((d, idx) => {
     let dist = null;
     if (metric === 'liq') {
-      const rRow = bRm[idx] || [], sRow = bSm[idx] || [];
-      const kLen = Math.max(rRow.length, sRow.length);
-      const vals = [];
-      for (let j = 0; j < kLen; j++) {
-        const rv = rRow[j], sv = sRow[j];
-        const tMx = E.blended?.maxM?.[idx]?.[j], tMn = E.blended?.minM?.[idx]?.[j];
-        const tAvg = (num(tMx) && num(tMn)) ? (Number(tMx) + Number(tMn)) / 2 : null;
-        if (num(rv) || num(sv)) vals.push(liquidEqIn(rv, sv, tAvg));
-      }
-      vals.sort((a, b) => a - b);
-      if (vals.length) {
-        dist = {
-          mean: vals.reduce((a, b) => a + b, 0) / vals.length,
-          p10: computeQuantile(vals, 0.10) || 0,
-          median: computeQuantile(vals, 0.50) || 0,
-          p90: computeQuantile(vals, 0.90) || 0,
-          p95: computeQuantile(vals, 0.95) || 0,
-          max: vals[vals.length - 1] || 0
-        };
-      }
+      dist = getCachedDailyLiqDist(E.blended, idx);
     } else {
       dist = metric === 'rain' ? d.rain : d.snow;
     }
@@ -3415,6 +3380,86 @@ function markFeedUpdated(locPrefix, feed) {
   try { localStorage.setItem(feedUpdatedKey(locPrefix), JSON.stringify(STATE.feedUpdatedAt)); } catch (e) {}
 }
 
+function shallowCloneDetPayload(p) {
+  if (!p) return p;
+  return {
+    ...p,
+    daily: p.daily ? { ...p.daily } : p.daily,
+    hourly: p.hourly ? { ...p.hourly } : p.hourly,
+    daily_units: p.daily_units ? { ...p.daily_units } : p.daily_units,
+    hourly_units: p.hourly_units ? { ...p.hourly_units } : p.hourly_units
+  };
+}
+function getEnsStatsCache(ens) {
+  if (!ens) return null;
+  if (!ens._statsCache) {
+    Object.defineProperty(ens, '_statsCache', {
+      value: { dist: new Map(), totals: new Map(), dailyLiq: new Map() },
+      enumerable: false,
+      configurable: true
+    });
+  }
+  return ens._statsCache;
+}
+function getCachedMemberTotals(ens, dn, metric, requireFull = false) {
+  if (!ens?.dates?.length) return [];
+  const cache = getEnsStatsCache(ens);
+  const key = `${dn}_${metric}_${requireFull ? 1 : 0}`;
+  if (cache.totals.has(key)) return cache.totals.get(key);
+  const num = v => v != null && Number.isFinite(Number(v));
+  const rm = ens.rainM || [], sm = ens.snowM || [];
+  const K = Math.max(rm[0]?.length || 0, sm[0]?.length || 0);
+  const lim = Math.min(dn, ens.dates.length);
+  const out = [];
+  for (let j = 0; j < K; j++) {
+    let s = 0, c = 0;
+    for (let i = 0; i < lim; i++) {
+      const rv = rm[i]?.[j], sv = sm[i]?.[j];
+      let val = null;
+      if (metric === 'rain') {
+        if (num(rv)) val = Number(rv);
+      } else if (metric === 'snow') {
+        if (num(sv)) val = Number(sv);
+      } else if (num(rv) || num(sv)) {
+        const tMx = ens.maxM?.[i]?.[j], tMn = ens.minM?.[i]?.[j];
+        const tAvg = (num(tMx) && num(tMn)) ? (Number(tMx) + Number(tMn)) / 2 : (num(tMx) ? Number(tMx) : (num(tMn) ? Number(tMn) : null));
+        val = liquidEqIn(rv, sv, tAvg);
+      }
+      if (val != null) { s += val; c++; }
+    }
+    if (c > 0 && (!requireFull || c === lim)) out.push(s);
+  }
+  out.sort((a, b) => a - b);
+  cache.totals.set(key, out);
+  return out;
+}
+function getCachedDailyLiqDist(ens, idx) {
+  if (!ens) return null;
+  const cache = getEnsStatsCache(ens);
+  if (cache.dailyLiq.has(idx)) return cache.dailyLiq.get(idx);
+  const num = v => v != null && Number.isFinite(Number(v));
+  const rRow = ens.rainM?.[idx] || [], sRow = ens.snowM?.[idx] || [];
+  const kLen = Math.max(rRow.length, sRow.length);
+  const vals = [];
+  for (let j = 0; j < kLen; j++) {
+    const rv = rRow[j], sv = sRow[j];
+    const tMx = ens.maxM?.[idx]?.[j], tMn = ens.minM?.[idx]?.[j];
+    const tAvg = (num(tMx) && num(tMn)) ? (Number(tMx) + Number(tMn)) / 2 : null;
+    if (num(rv) || num(sv)) vals.push(liquidEqIn(rv, sv, tAvg));
+  }
+  vals.sort((a, b) => a - b);
+  const dist = vals.length ? {
+    mean: vals.reduce((a, b) => a + b, 0) / vals.length,
+    p10: computeQuantile(vals, 0.10) || 0,
+    median: computeQuantile(vals, 0.50) || 0,
+    p90: computeQuantile(vals, 0.90) || 0,
+    p95: computeQuantile(vals, 0.95) || 0,
+    max: vals[vals.length - 1] || 0
+  } : null;
+  cache.dailyLiq.set(idx, dist);
+  return dist;
+}
+
 /* Hydrate deterministic, RRFS, and ensemble feeds from IndexedDB / localStorage before making network requests */
 async function hydrateLocationFromCache(locPrefix) {
   let [detRec, rrfs84Rec, rrfsSlRec, nbmRec, epsIdbRec, aifsIdbRec, gefsIdbRec, wn2IdbRec] = await Promise.all([
@@ -3478,7 +3523,7 @@ async function hydrateLocationFromCache(locPrefix) {
 
   let hasDet = false;
   if (detRec?.payload?.daily?.time?.length && detRec?.payload?.hourly?.time?.length) {
-    const data = typeof structuredClone === 'function' ? structuredClone(detRec.payload) : JSON.parse(JSON.stringify(detRec.payload));
+    const data = shallowCloneDetPayload(detRec.payload);
     ensureModelArrays(data);
     STATE.rrfs84hUsed = false;
     if (rrfs84Rec?.payload) {
@@ -3886,126 +3931,40 @@ try {
       })());
     }
 
-    if (freshPlan.needEps) {
+    const ENSEMBLE_FETCH_CONFIG = [
+      { id: 'eps', label: 'EPS', metaKey: 'EPS', stateKey: 'ecmwf_eps', planNeed: 'needEps', planCheck: 'epsCheck', entryKey: 'epsEntry', staggerMs: 150, get: () => epsParsed, set: v => { epsParsed = v; }, saveArgs: (p, sig, init) => [p, null, null, { eps: sig }, {}, { eps: init }, null] },
+      { id: 'aifs', label: 'AIFS', metaKey: 'AIFS', stateKey: 'aifs_ens', planNeed: 'needAifs', planCheck: 'aifsCheck', entryKey: 'aifsEntry', staggerMs: 250, get: () => aifsParsed, set: v => { aifsParsed = v; }, saveArgs: (p, sig, init) => [null, p, null, { aifs: sig }, {}, { aifs: init }, null] },
+      { id: 'gefs', label: 'GEFS', metaKey: 'GEFS', stateKey: 'gefs', planNeed: 'needGefs', planCheck: 'gefsCheck', entryKey: 'gefsEntry', staggerMs: 350, get: () => gefsParsed, set: v => { gefsParsed = v; }, saveArgs: (p, sig, init) => [null, null, p, { gefs: sig }, {}, { gefs: init }, null] },
+      { id: 'wn2', label: 'GOOGLE', metaKey: 'GOOGLE', stateKey: 'weathernext2', planNeed: 'needWn2', planCheck: 'wn2Check', entryKey: 'wn2Entry', staggerMs: 450, get: () => wn2Parsed, set: v => { wn2Parsed = v; }, saveArgs: (p, sig, init) => [null, null, null, { wn2: sig }, {}, { wn2: init }, p] }
+    ];
+    for (const cfg of ENSEMBLE_FETCH_CONFIG) {
+      if (!freshPlan[cfg.planNeed]) continue;
       tasks.push((async () => {
         try {
-          const j = await fetchEnsembleWithRetry(urls.eps, { signal: ctrl.signal }, isManualRefresh ? 0 : 150);
+          const j = await fetchEnsembleWithRetry(urls[cfg.id], { signal: ctrl.signal }, isManualRefresh ? 0 : cfg.staggerMs);
           if (j?.daily?.time?.length) {
             const parsed = parseEnsemblePayload(j);
             if (parsed) {
               if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
-              const epsSig = getRunSignature(runsMeta?.EPS);
-              let saveEpsSig = epsSig;
-              if (!sameEnsembleContent(epsParsed, parsed)) {
-                changedFeeds.push('EPS');
-                markFeedUpdated(locPrefix, 'eps');
-                if (epsSig) clearReplicaRetry('eps', epsSig, locPrefix);
-              } else if (epsSig && freshPlan.epsCheck?.shouldFetch) {
-                noteReplicaIdentical('eps', epsSig, locPrefix);
-                saveEpsSig = freshSnap.epsEntry?.runSig || null;
+              const sig = getRunSignature(runsMeta?.[cfg.metaKey]);
+              let saveSig = sig;
+              if (!sameEnsembleContent(cfg.get(), parsed)) {
+                changedFeeds.push(cfg.label);
+                markFeedUpdated(locPrefix, cfg.id);
+                if (sig) clearReplicaRetry(cfg.id, sig, locPrefix);
+              } else if (sig && freshPlan[cfg.planCheck]?.shouldFetch) {
+                noteReplicaIdentical(cfg.id, sig, locPrefix);
+                saveSig = freshSnap[cfg.entryKey]?.runSig || null;
               }
-              epsParsed = parsed;
-              STATE.ensembleSavedAt.ecmwf_eps = Date.now();
-              await saveEnsembleCache(epsParsed, null, null, { eps: saveEpsSig }, {}, { eps: runsMeta?.EPS?.init || null }, null, locPrefix);
+              cfg.set(parsed);
+              STATE.ensembleSavedAt[cfg.stateKey] = Date.now();
+              await saveEnsembleCache(...cfg.saveArgs(parsed, saveSig, runsMeta?.[cfg.metaKey]?.init || null), locPrefix);
             }
           }
         } catch (e) {
           if (e.name === 'AbortError' && ctrl.signal.aborted) throw e;
           fetchErrors.push(e);
-          if (epsParsed) staleNotes.push(`EPS (${fmtAge((Date.now() - (STATE.ensembleSavedAt.ecmwf_eps || Date.now())) / 60000)})`);
-        }
-      })());
-    }
-
-    if (freshPlan.needAifs) {
-      tasks.push((async () => {
-        try {
-          const j = await fetchEnsembleWithRetry(urls.aifs, { signal: ctrl.signal }, isManualRefresh ? 0 : 250);
-          if (j?.daily?.time?.length) {
-            const parsed = parseEnsemblePayload(j);
-            if (parsed) {
-              if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
-              const aifsSig = getRunSignature(runsMeta?.AIFS);
-              let saveAifsSig = aifsSig;
-              if (!sameEnsembleContent(aifsParsed, parsed)) {
-                changedFeeds.push('AIFS');
-                markFeedUpdated(locPrefix, 'aifs');
-                if (aifsSig) clearReplicaRetry('aifs', aifsSig, locPrefix);
-              } else if (aifsSig && freshPlan.aifsCheck?.shouldFetch) {
-                noteReplicaIdentical('aifs', aifsSig, locPrefix);
-                saveAifsSig = freshSnap.aifsEntry?.runSig || null;
-              }
-              aifsParsed = parsed;
-              STATE.ensembleSavedAt.aifs_ens = Date.now();
-              await saveEnsembleCache(null, aifsParsed, null, { aifs: saveAifsSig }, {}, { aifs: runsMeta?.AIFS?.init || null }, null, locPrefix);
-            }
-          }
-        } catch (e) {
-          if (e.name === 'AbortError' && ctrl.signal.aborted) throw e;
-          fetchErrors.push(e);
-          if (aifsParsed) staleNotes.push(`AIFS (${fmtAge((Date.now() - (STATE.ensembleSavedAt.aifs_ens || Date.now())) / 60000)})`);
-        }
-      })());
-    }
-
-    if (freshPlan.needGefs) {
-      tasks.push((async () => {
-        try {
-          const j = await fetchEnsembleWithRetry(urls.gefs, { signal: ctrl.signal }, isManualRefresh ? 0 : 350);
-          if (j?.daily?.time?.length) {
-            const parsed = parseEnsemblePayload(j);
-            if (parsed) {
-              if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
-              const gefsSig = getRunSignature(runsMeta?.GEFS);
-              let saveGefsSig = gefsSig;
-              if (!sameEnsembleContent(gefsParsed, parsed)) {
-                changedFeeds.push('GEFS');
-                markFeedUpdated(locPrefix, 'gefs');
-                if (gefsSig) clearReplicaRetry('gefs', gefsSig, locPrefix);
-              } else if (gefsSig && freshPlan.gefsCheck?.shouldFetch) {
-                noteReplicaIdentical('gefs', gefsSig, locPrefix);
-                saveGefsSig = freshSnap.gefsEntry?.runSig || null;
-              }
-              gefsParsed = parsed;
-              STATE.ensembleSavedAt.gefs = Date.now();
-              await saveEnsembleCache(null, null, gefsParsed, { gefs: saveGefsSig }, {}, { gefs: runsMeta?.GEFS?.init || null }, null, locPrefix);
-            }
-          }
-        } catch (e) {
-          if (e.name === 'AbortError' && ctrl.signal.aborted) throw e;
-          fetchErrors.push(e);
-          if (gefsParsed) staleNotes.push(`GEFS (${fmtAge((Date.now() - (STATE.ensembleSavedAt.gefs || Date.now())) / 60000)})`);
-        }
-      })());
-    }
-
-    if (freshPlan.needWn2) {
-      tasks.push((async () => {
-        try {
-          const j = await fetchEnsembleWithRetry(urls.wn2, { signal: ctrl.signal }, isManualRefresh ? 0 : 450);
-          if (j?.daily?.time?.length) {
-            const parsed = parseEnsemblePayload(j);
-            if (parsed) {
-              if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
-              const wn2Sig = getRunSignature(runsMeta?.GOOGLE);
-              let saveWn2Sig = wn2Sig;
-              if (!sameEnsembleContent(wn2Parsed, parsed)) {
-                changedFeeds.push('GOOGLE');
-                markFeedUpdated(locPrefix, 'wn2');
-                if (wn2Sig) clearReplicaRetry('wn2', wn2Sig, locPrefix);
-              } else if (wn2Sig && freshPlan.wn2Check?.shouldFetch) {
-                noteReplicaIdentical('wn2', wn2Sig, locPrefix);
-                saveWn2Sig = freshSnap.wn2Entry?.runSig || null;
-              }
-              wn2Parsed = parsed;
-              STATE.ensembleSavedAt.weathernext2 = Date.now();
-              await saveEnsembleCache(null, null, null, { wn2: saveWn2Sig }, {}, { wn2: runsMeta?.GOOGLE?.init || null }, wn2Parsed, locPrefix);
-            }
-          }
-        } catch (e) {
-          if (e.name === 'AbortError' && ctrl.signal.aborted) throw e;
-          fetchErrors.push(e);
-          if (wn2Parsed) staleNotes.push(`GOOGLE (${fmtAge((Date.now() - (STATE.ensembleSavedAt.weathernext2 || Date.now())) / 60000)})`);
+          if (cfg.get()) staleNotes.push(`${cfg.label} (${fmtAge((Date.now() - (STATE.ensembleSavedAt[cfg.stateKey] || Date.now())) / 60000)})`);
         }
       })());
     }
@@ -4097,10 +4056,9 @@ try {
     await Promise.all(tasks);
     if (freshPlan.needRrfs && !rrfs84Payload && !rrfsSlPayload) noteMissingFeedAttempt('rrfs');
     if (freshPlan.needNbm && !nbmPayload) noteMissingFeedAttempt('nbm');
-    if (freshPlan.needEps && !epsParsed) noteMissingFeedAttempt('eps');
-    if (freshPlan.needAifs && !aifsParsed) noteMissingFeedAttempt('aifs');
-    if (freshPlan.needGefs && !gefsParsed) noteMissingFeedAttempt('gefs');
-    if (freshPlan.needWn2 && !wn2Parsed) noteMissingFeedAttempt('wn2');
+    for (const cfg of ENSEMBLE_FETCH_CONFIG) {
+      if (freshPlan[cfg.planNeed] && !cfg.get()) noteMissingFeedAttempt(cfg.id);
+    }
   });
 
   if (gen !== STATE.fetchGeneration || STATE.locationKey !== fetchLoc) return;
@@ -4110,7 +4068,7 @@ try {
     throw rateErr || fetchErrors[0] || new Error('Incomplete deterministic forecast payload.');
   }
 
-  const assembledData = detPayload ? (typeof structuredClone === 'function' ? structuredClone(detPayload) : JSON.parse(JSON.stringify(detPayload))) : detPayload;
+  const assembledData = shallowCloneDetPayload(detPayload);
   ensureModelArrays(assembledData);
   STATE.rrfs84hUsed = false;
   if (rrfs84Payload) {
@@ -4514,6 +4472,9 @@ renderPrecipEns(true);
 }
 
 function buildDistSeries(ens, n, mode, cum) {
+const _cache = getEnsStatsCache(ens);
+const _ck = `${n}_${mode}_${cum ? 1 : 0}`;
+if (_cache && _cache.dist.has(_ck)) return _cache.dist.get(_ck);
 const K = Math.max(ens.snowM?.[0]?.length || 0, ens.rainM?.[0]?.length || 0);
 const run = new Array(K).fill(0);
 const out = [];
@@ -4536,6 +4497,7 @@ p10: q(0.10), p25: q(0.25), med: q(0.50), p75: q(0.75), p90: q(0.90),
 max: v[v.length - 1] || 0
 });
 }
+if (_cache) _cache.dist.set(_ck, out);
 return out;
 }
 
@@ -4696,25 +4658,9 @@ const sumMember = (key) => {
   }
   return out.sort((a, b) => a - b);
 };
-const rSums = sumMember('rainM');
-const sSums = sumMember('snowM');
-const lSums = (() => {
-  const rm = ens.rainM, sm = ens.snowM;
-  const K = Math.max(rm?.[0]?.length || 0, sm?.[0]?.length || 0), out = [], need = Math.min(n, Math.max(rm?.length || 0, sm?.length || 0));
-  for (let j = 0; j < K; j++) {
-    let s = 0, c = 0;
-    for (let i = 0; i < n; i++) {
-      const rv = rm?.[i]?.[j], sv = sm?.[i]?.[j];
-      if ((rv != null && Number.isFinite(Number(rv))) || (sv != null && Number.isFinite(Number(sv)))) {
-        const tMx = ens.maxM?.[i]?.[j], tMn = ens.minM?.[i]?.[j];
-        const tAvg = (tMx != null && tMn != null) ? (Number(tMx) + Number(tMn)) / 2 : null;
-        s += liquidEqIn(rv, sv, tAvg); c++;
-      }
-    }
-    if (c > 0 && c === need) out.push(s);
-  }
-  return out.sort((a, b) => a - b);
-})();
+const rSums = getCachedMemberTotals(ens, n, 'rain', true);
+const sSums = getCachedMemberTotals(ens, n, 'snow', true);
+const lSums = getCachedMemberTotals(ens, n, 'liq', true);
 const mean = a => a.length ? a.reduce((u, w) => u + w, 0) / a.length : 0;
 const q = (a, p) => a.length ? (computeQuantile(a, p) || 0) : 0;
 let pkR = 0, pkRV = -1, pkS = 0, pkSV = -1;
@@ -4759,9 +4705,9 @@ function renderEnsembleModelComparison(n) {
     const p = STATE.ensembleData?.[d.key];
     if (!p || !p.days?.length) return { ...d, available: false, count: 0, daysN: 0, rainMean: 0, snowMean: 0, liqMean: 0, snow1Pct: 0, hiMean: null };
     const dn = Math.min(n, p.days.length);
-    const rArr = sumMat(p.rainM, dn, 1);
-    const sArr = sumMat(p.snowM, dn, 1);
-    const lArr = (() => { const K = Math.max(p.rainM?.[0]?.length || 0, p.snowM?.[0]?.length || 0), out = []; for (let j = 0; j < K; j++) { let s = 0, c = 0; for (let i = 0; i < dn; i++) { const rv = p.rainM?.[i]?.[j], sv = p.snowM?.[i]?.[j]; if ((rv != null && Number.isFinite(Number(rv))) || (sv != null && Number.isFinite(Number(sv)))) { const tMx = p.maxM?.[i]?.[j], tMn = p.minM?.[i]?.[j]; const tAvg = (tMx != null && Number.isFinite(Number(tMx)) && tMn != null && Number.isFinite(Number(tMn))) ? (Number(tMx) + Number(tMn)) / 2 : (tMx ?? tMn ?? null); s += liquidEqIn(rv, sv, tAvg); c++; } } if (c > 0) out.push(s); } return out; })();
+    const rArr = getCachedMemberTotals(p, dn, 'rain', false);
+    const sArr = getCachedMemberTotals(p, dn, 'snow', false);
+    const lArr = getCachedMemberTotals(p, dn, 'liq', false);
     const s1 = sArr.length ? Math.round(sArr.filter(v => v >= 1).length / sArr.length * 100) : 0;
     const highs = p.days.slice(0, dn).map(x => x.max?.mean).filter(v => v != null && Number.isFinite(v));
     return {
