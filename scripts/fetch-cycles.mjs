@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const HISTORY_FILE = path.resolve('bufr-history.json');
-const MAX_CYCLES_PER_MODEL = 4;
+const MAX_CYCLES_PER_MODEL = 12;
+const CYCLE_SECONDS = 6 * 3600;
 
 // TODO: Update these coordinates to match your dashboard's location
 const LAT = 42.4167;
@@ -12,16 +13,19 @@ const LON = -71.6828;
 const MODELS = [
   {
     key: 'ecmwf',
+    runModel: 'ecmwf_ifs025',
     metaUrl: 'https://api.open-meteo.com/data/ecmwf_ifs025/static/meta.json',
     forecastUrl: `https://api.open-meteo.com/v1/ecmwf?latitude=${LAT}&longitude=${LON}&hourly=precipitation,rain,snowfall&precipitation_unit=inch&forecast_days=10&timezone=UTC`
   },
   {
     key: 'gfs',
+    runModel: 'gfs_seamless',
     metaUrl: 'https://api.open-meteo.com/data/ncep_gfs025/static/meta.json',
     forecastUrl: `https://api.open-meteo.com/v1/gfs?latitude=${LAT}&longitude=${LON}&hourly=precipitation,rain,snowfall&precipitation_unit=inch&forecast_days=10&timezone=UTC`
   },
   {
     key: 'rrfs',
+    runModel: 'ncep_rrfs_conus',
     metaUrl: 'https://api.open-meteo.com/data/ncep_rrfs_conus/static/meta.json',
     forecastUrl: `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&models=ncep_rrfs_conus&hourly=precipitation,rain,snowfall&precipitation_unit=inch&timezone=UTC`
   }
@@ -36,9 +40,57 @@ async function loadHistory() {
   }
 }
 
+// Fetches one specific past run from the Single Runs API. Returns null if it is not available.
+async function fetchPastRun(model, initUnix) {
+  const run = new Date(initUnix * 1000).toISOString().slice(0, 16);
+  const url = `https://single-runs-api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&models=${model.runModel}&run=${run}&hourly=precipitation,rain,snowfall&precipitation_unit=inch&forecast_days=10&timezone=UTC`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      console.warn(`[${model.key}] Backfill ${run}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+      return null;
+    }
+    const { hourly } = await res.json();
+    const valid = (hourly?.precipitation || []).filter((v) => v !== null).length;
+    return valid >= 24 ? hourly : null;
+  } catch (err) {
+    console.warn(`[${model.key}] Backfill ${run}: ${err.message}`);
+    return null;
+  }
+}
+
+// Fills any missing cycles (missed or delayed workflow runs) among the newest MAX_CYCLES_PER_MODEL.
+async function backfill(history, model, latestInit) {
+  const newest = Math.floor(latestInit / CYCLE_SECONDS) * CYCLE_SECONDS;
+  const list = [...(history.models[model.key] || [])];
+  let added = 0;
+
+  for (let i = 0; i < MAX_CYCLES_PER_MODEL; i++) {
+    const initUnix = newest - i * CYCLE_SECONDS;
+    if (list.some((entry) => entry.initUnix === initUnix)) continue;
+    const hourly = await fetchPastRun(model, initUnix);
+    if (!hourly) continue;
+    const initDate = new Date(initUnix * 1000);
+    list.push({
+      cycleId: initDate.toISOString(),
+      cycleLabel: `${String(initDate.getUTCHours()).padStart(2, '0')}Z`,
+      initUnix,
+      fetchedAt: new Date().toISOString(),
+      hourly
+    });
+    added++;
+  }
+
+  if (!added) return false;
+  history.models[model.key] = list.sort((a, b) => b.initUnix - a.initUnix).slice(0, MAX_CYCLES_PER_MODEL);
+  console.log(`[${model.key}] Backfilled ${added} cycle(s).`);
+  return true;
+}
+
 async function main() {
   const history = await loadHistory();
   let changed = false;
+  const latestInits = new Map();
 
   for (const model of MODELS) {
     try {
@@ -55,6 +107,8 @@ async function main() {
         console.warn(`[${model.key}] Missing last_run_initialisation_time`);
         continue;
       }
+
+      latestInits.set(model, initUnix);
 
       const initDate = new Date(initUnix * 1000);
       const cycleHour = initDate.getUTCHours();
@@ -101,6 +155,10 @@ async function main() {
     } catch (err) {
       console.error(`[${model.key}] Error:`, err.message);
     }
+  }
+
+  for (const [model, latestInit] of latestInits) {
+    if (await backfill(history, model, latestInit)) changed = true;
   }
 
   if (changed) {
