@@ -1128,7 +1128,7 @@ const WxCache = (() => {
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
-          if (k && (k.startsWith('wx_geo_') || k.startsWith('wx_ens_cache_v1_') || k.startsWith('wx_rep_') || k.startsWith('wx_obs_fb_') || k.startsWith('wx_run_snapshot_'))) {
+          if (k && (k.startsWith('wx_geo_') || k.startsWith('wx_ens_cache_v1_') || k.startsWith('wx_rep_') || k.startsWith('wx_obs_fb_') || k.startsWith('wx_run_snapshot_') || k.startsWith('wx_climo_') || k.startsWith('wx_ens_run_snap_') || k.startsWith('wx_rrfs_wait_') || k.startsWith('wx_missing_feed_') || k.startsWith('wx_feedupd_'))) {
             localStorage.removeItem(k);
           }
         }
@@ -3822,9 +3822,17 @@ try {
               (payload?.hourly?.[`temperature_2m_${modelId}`] || []).some(v => v != null);
             const preserveModel = (target, srcObj, modelId) => {
               for (const sec of ['daily', 'hourly']) {
-                if (!srcObj?.[sec] || !target?.[sec]) continue;
-                for (const k of Object.keys(srcObj[sec])) {
-                  if (k.endsWith(`_${modelId}`)) target[sec][k] = srcObj[sec][k];
+                const src = srcObj?.[sec], dst = target?.[sec];
+                if (!Array.isArray(src?.time) || !Array.isArray(dst?.time)) continue;
+                const sourceIndex = new Map(src.time.map((time, i) => [time, i]));
+                for (const k of Object.keys(src)) {
+                  if (!k.endsWith(`_${modelId}`) || !Array.isArray(src[k])) continue;
+                  const aligned = new Array(dst.time.length).fill(null);
+                  for (let i = 0; i < dst.time.length; i++) {
+                    const si = sourceIndex.get(dst.time[i]);
+                    if (si !== undefined) aligned[i] = src[k][si] ?? null;
+                  }
+                  dst[k] = aligned;
                 }
               }
             };
@@ -5123,7 +5131,7 @@ if (strip) {
 strip.querySelectorAll('.pens-strip-col').forEach(el => {
 const i = Number(el.getAttribute('data-pday-idx'));
 el.classList.remove('ring-2', 'ring-inset', 'ring-sky-600', 'bg-sky-100');
-if (!el.dataset.role === 'val') {
+if (el.dataset.role !== 'val') {
 el.classList.toggle('bg-white', i % 2 === 0);
 el.classList.toggle('bg-slate-50', i % 2 === 1);
 }
@@ -5420,7 +5428,7 @@ function renderOutlook() {
   stmSwarmCard();
 }
 
-function getActiveModelIds() { const l = []; if (STATE.visibleModels.ecmwf) l.push('ecmwf_ifs025'); if (STATE.visibleModels.gfs) l.push('gfs_seamless'); if (STATE.visibleModels.rrfs && STATE.rrfsAvailable) l.push('ncep_rrfs_conus'); if (STATE.visibleModels.nbm && STATE.nbmAvailable) l.push('ncep_nbm_conus'); return l.length ? l : ['ecmwf_ifs025', 'gfs_seamless']; }
+function getActiveModelIds() { const l = []; if (STATE.visibleModels.ecmwf) l.push('ecmwf_ifs025'); if (STATE.visibleModels.gfs) l.push('gfs_seamless'); if (STATE.visibleModels.rrfs && STATE.rrfsAvailable) l.push('ncep_rrfs_conus'); if (STATE.visibleModels.nbm && STATE.nbmAvailable) l.push('ncep_nbm_conus'); return l; }
 /* ===== SNOWFALL SUITE: storm windows, daily box, exceedance matrix, member heatmap ===== */
 const SSN = { scope: 'all', S: null, wins: [], pack: true, thr: 1, cell: { thr: 1, day: 0 }, sort: 'total_desc', filter: 'all', dense: 'c', focus: null, lock: null, M: null, bound: false };
 const SSN_SRC = [{ key: 'ecmwf_eps', s: 'EPS', name: 'EPS', col: '#00d2ff' }, { key: 'aifs_ens', s: 'AIFS', name: 'AIFS', col: '#5b5ce6' }, { key: 'gefs', s: 'GEFS', name: 'GEFS', col: '#ffb703' }, { key: 'weathernext2', s: 'GOOGLE', name: 'GOOGLE', col: '#ff2a85' }];
@@ -6125,9 +6133,17 @@ const CacheHub = (() => {
             (payload?.hourly?.[`temperature_2m_${modelId}`] || []).some(v => v != null);
           const preserveModel = (target, srcObj, modelId) => {
             for (const sec of ['daily', 'hourly']) {
-              if (!srcObj?.[sec] || !target?.[sec]) continue;
-              for (const k of Object.keys(srcObj[sec])) {
-                if (k.endsWith(`_${modelId}`)) target[sec][k] = srcObj[sec][k];
+              const src = srcObj?.[sec], dst = target?.[sec];
+              if (!Array.isArray(src?.time) || !Array.isArray(dst?.time)) continue;
+              const sourceIndex = new Map(src.time.map((time, i) => [time, i]));
+              for (const k of Object.keys(src)) {
+                if (!k.endsWith(`_${modelId}`) || !Array.isArray(src[k])) continue;
+                const aligned = new Array(dst.time.length).fill(null);
+                for (let i = 0; i < dst.time.length; i++) {
+                  const si = sourceIndex.get(dst.time[i]);
+                  if (si !== undefined) aligned[i] = src[k][si] ?? null;
+                }
+                dst[k] = aligned;
               }
             }
           };
@@ -6961,7 +6977,7 @@ if (STATE.hoverDayIdx !== null) {
     strip.querySelectorAll('.ens-strip-col').forEach(el => {
       const i = Number(el.getAttribute('data-day-idx'));
       el.classList.remove('ring-2', 'ring-inset', 'ring-slate-900', 'bg-sky-100');
-      if (!el.dataset.role === 'val') {
+      if (el.dataset.role !== 'val') {
         el.classList.toggle('bg-white', i % 2 === 0);
         el.classList.toggle('bg-slate-50', i % 2 === 1);
       }
@@ -7449,7 +7465,7 @@ function majorityPhase(ids, h, k, snowUnit, fallback) {
   const wts = {}, best = {};
   ids.forEach(id => {
     const g = a => { const x = h[`${a}_${id}`]?.[k]; return (x != null && Number.isFinite(Number(x))) ? Number(x) : null; };
-    const q = formatRainIn(g('precipitation'));
+    const q = g('precipitation');
     if (q == null || q < 0.004) return;
     const c925 = v => v == null ? null : (v - 32) * 5 / 9;
     const al = { t925C: c925(g('temperature_925hPa')), t850C: c925(g('temperature_850hPa')), t700C: c925(g('temperature_700hPa')) };
@@ -7467,7 +7483,7 @@ function renderHourlySection() {
   if (!STATE.rawData) return;
   wgSyncZoomBtns();
   const h = STATE.rawData.hourly, nowIso = getLocationNowIsoHour();
-  let startIdx = h.time.findIndex(t => t >= nowIso); if (startIdx === -1) startIdx = 0;
+  let startIdx = h.time.findIndex(t => t >= nowIso); if (startIdx === -1) { const note = document.getElementById('wg-summary-note'); if (note) { note.textContent = 'Cached forecast expired · refresh required'; note.classList.add('text-amber-800'); } const canvas = document.getElementById('wg-canvas'); if (canvas) canvas.style.opacity = '0.25'; return; }
   const win = STATE.hourlyZoomHours || 84;
   const endIdx = Math.min(startIdx + win, h.time.length);
   const activeIds = getActiveModelIds();
@@ -8357,7 +8373,7 @@ function renderBufrComparison() {
   const h = STATE.rawData.hourly;
   const nowIso = getLocationNowIsoHour();
   let startIdx = h.time.findIndex(t => t >= nowIso);
-  if (startIdx === -1) startIdx = 0;
+  if (startIdx === -1) { const host = document.getElementById('bufr-scroll-wrap'); if (host) host.innerHTML = '<div class="p-3 text-sm text-amber-900">Cached forecast expired. Refresh to load current observations.</div>'; return; }
 
   const hoursCount = BUFR_STATE.windowHours;
   const endIdx = Math.min(startIdx + hoursCount, h.time.length);
@@ -8897,9 +8913,7 @@ function initCanvasKeyboardNav() {
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && location.protocol === 'https:') {
     // Stale-while-revalidate shell hook (safe no-op when served standalone without sw.js)
     window.addEventListener('load', () => {
-      let skip = false; try { skip = localStorage.getItem('wx_sw_missing_v1') === '1'; } catch (e) {}
-      if (skip) return;
-      fetch('./sw.js', { method: 'HEAD' }).then(r => { if (r.ok && /javascript/i.test(r.headers.get('content-type') || '')) navigator.serviceWorker.register('./sw.js').catch(() => {}); else { try { localStorage.setItem('wx_sw_missing_v1', '1'); } catch (e) {} } }).catch(() => {});
+      fetch('./sw.js', { method: 'HEAD' }).then(r => { if (r.ok && /javascript/i.test(r.headers.get('content-type') || '')) navigator.serviceWorker.register('./sw.js').catch(() => {}); }).catch(() => {});
     });
   }
 })();
