@@ -287,8 +287,10 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-ht tbody tr[data-mid]:hover td.ssn-ml2{background:#eff6ff}
 .ssn-foc td.ssn-ml2{background:#dbeafe!important;box-shadow:inset 3px 0 0 #2563eb,2px 0 6px -2px rgba(15,23,42,.12)}
 .ssn-foc td{filter:saturate(1.22);outline:1px solid rgba(37,99,235,.22)}
-/* ===== Storm Outlook (3-slot balanced grid) ===== */
+/* ===== Storm Outlook (2 storm windows + tail radar) ===== */
 .stm-lead{display:flex;align-items:flex-start;gap:11px;border:1px solid #e2e8f0;border-left:3px solid #0284c7;border-radius:10px;background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);padding:11px 14px;font-size:13px;line-height:1.5;color:#334155}
+.ol-radar{min-width:0}
+@media(min-width:681px) and (max-width:1100px){.ol-radar{grid-column:1/-1;justify-self:center;width:100%;max-width:560px}}
 .stm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
 @media(max-width:1100px){.stm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.stm-grid{grid-template-columns:minmax(0,1fr)}}
@@ -744,34 +746,6 @@ section{max-width:100%!important}
 </div>
 </section>
 
-<section id="member-diagnostics-card" aria-label="Tail Radar and Ensemble Spread" class="ssn-sec rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-<div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
-<div class="flex items-center gap-2.5 min-w-0">
-<div class="min-w-0">
-<div class="flex flex-wrap items-center gap-1.5">
-<h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Tail Radar &amp; Extreme Risk</h2>
-<span id="ens-diag-risk-pill" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap hidden">Score —</span>
-</div>
-<p class="text-[11px] text-slate-500 truncate" title="Heuristic flags: thresholds are not calibrated against CRPS/PIT or other verification scores.">Upper-tail exposure, skewness, P95 / top-10% expected shortfall &amp; day-by-day blowout radar · heuristic</p>
-</div>
-</div>
-<div class="flex flex-wrap items-center gap-1.5">
-<div id="ens-diag-metric-seg" class="inline-flex rounded-md bg-slate-100 border border-slate-200 p-0.5 text-[10.5px] font-semibold" role="group" aria-label="Member diagnostic metric">
-<button type="button" data-diag-metric="liq" aria-pressed="true" onclick="setMemberDiagMetric('liq')" class="px-2 py-0.5 rounded bg-slate-900 text-white">Liquid</button>
-<button type="button" data-diag-metric="snow" aria-pressed="false" onclick="setMemberDiagMetric('snow')" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900">Snow</button>
-<button type="button" data-diag-metric="rain" aria-pressed="false" onclick="setMemberDiagMetric('rain')" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900">Rain</button>
-</div>
-<div id="ens-diag-horizon-seg" class="inline-flex rounded-md bg-slate-100 border border-slate-200 p-0.5 text-[10.5px] font-semibold" role="group" aria-label="Member diagnostic horizon">
-<button type="button" data-diag-horizon="7" aria-pressed="false" onclick="setMemberDiagHorizon(7)" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900">7d</button>
-<button type="button" data-diag-horizon="15" aria-pressed="true" onclick="setMemberDiagHorizon(15)" class="px-2 py-0.5 rounded bg-slate-900 text-white">15d</button>
-</div>
-<span id="ens-diag-horizon-tag" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">15d</span>
-</div>
-</div>
-<div id="ens-diag-body" class="space-y-3" aria-live="polite">
-<p class="text-xs text-slate-500">Waiting for ensemble member plumes…</p>
-</div>
-</section>
 
 <!-- Beeswarm: member snowfall spread (its own element) -->
 <section id="ssn-swarm" class="ssn-sec empty:hidden rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Ensemble member snowfall spread"></section>
@@ -879,43 +853,6 @@ section{max-width:100%!important}
 </div>
 </section>
 
-<section class="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-<div class="px-3.5 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-<div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-<h2 class="text-base sm:text-lg font-bold text-slate-900">ECMWF + GFS + NBM + RRFS | Day-by-Day Summary [°F / in]</h2>
-<p class="text-[11px] text-slate-500 truncate">Hi/Lo (°F) &amp; daily rain / snow (in) · E/G/N/R (per-model dates)</p>
-</div>
-<div class="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-500">
-<span class="hidden sm:inline-flex items-center gap-1"><i class="w-1.5 h-1.5 rounded-full bg-blue-600"></i>E <i class="w-1.5 h-1.5 rounded-full bg-orange-500"></i>G <i class="w-1.5 h-1.5 rounded-full bg-fuchsia-600"></i>N <i class="w-1.5 h-1.5 rounded-full bg-emerald-600"></i>R</span>
-<span id="table-horizon-tag" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Showing 15 Days</span>
-</div>
-</div>
-<div class="overflow-x-auto max-h-[420px] overflow-y-auto wx-scroll">
-<table class="w-full min-w-[850px] text-left border-collapse table-fixed">
-<colgroup>
-<col class="w-[148px]">
-<col class="w-[96px]">
-<col class="w-[96px]">
-<col class="w-[96px]">
-<col class="w-[96px]">
-<col class="w-[160px]">
-<col class="w-[160px]">
-</colgroup>
-<thead class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
-<tr class="text-[10px] font-bold text-slate-500">
-<th class="py-2 px-2.5 sticky left-0 bg-slate-50 z-20 whitespace-nowrap">Date</th>
-<th class="py-2 px-2 text-blue-700 text-center whitespace-nowrap">ECMWF <span class="font-normal text-slate-400">Hi/Lo</span></th>
-<th class="py-2 px-2 text-orange-600 text-center whitespace-nowrap">GFS <span class="font-normal text-slate-400">Hi/Lo</span></th>
-<th class="py-2 px-2 text-fuchsia-600 text-center whitespace-nowrap">NBM <span class="font-normal text-slate-400">Hi/Lo</span></th>
-<th class="py-2 px-2 text-emerald-600 text-center whitespace-nowrap">RRFS <span class="font-normal text-slate-400">Hi/Lo</span></th>
-<th class="py-2 px-2 text-emerald-700 text-center whitespace-nowrap border-l border-slate-200">Rain <span class="font-normal text-slate-400">E/G/N/R</span></th>
-<th class="py-2 px-2 text-blue-700 text-center whitespace-nowrap border-l border-slate-200">Snow <span class="font-normal text-slate-400">E/G/N/R</span></th>
-</tr>
-</thead>
-<tbody id="comparison-table-body" class="divide-y divide-slate-100 text-[11px] font-mono tabular-nums text-slate-800"></tbody>
-</table>
-</div>
-</section>
 
 <!-- Storm Outlook: windows, confidence, tail radar (filled by renderOutlook() into #outlook-body) -->
 <section id="storm-outlook-card" class="ssn-sec rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Storm outlook">
@@ -3085,8 +3022,7 @@ function renderRunShiftCard() {
   ).join('');
 
   body.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-      <div class="lg:col-span-5 rounded-lg border border-slate-200 bg-white text-slate-900 p-3 flex flex-col gap-2.5">
+    <div class="flex flex-col gap-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-[11px] font-bold text-sky-800">Tail Radar Scope</span>
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${regimeTone}">${escapeHtml(regimeLabel)}</span>
@@ -3099,65 +3035,7 @@ function renderRunShiftCard() {
           <div class="rounded-lg bg-white border border-slate-200 p-1.5 shadow-sm"><div class="text-[9px] text-slate-500">Max Mbr</div><div class="text-xs font-bold text-slate-900">${gMax.toFixed(dec)}″</div></div>
         </div>
         <p class="text-[10px] text-slate-500 leading-snug"><b class="text-slate-700">ALL</b> (gold ring) = equal-weight avg of systems. Kelly Skew (−1 to +1) tracks tail asymmetry; Tail % = share ≥ ${fmt(tailCut)}″; ES₉₀ = top-10% average.</p>
-      </div>
-      <div class="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-3 flex flex-col gap-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-[11px] font-bold text-slate-700">Current Radar Readout · ${escapeHtml(metricLabel)} (${wd}d)</span>
-          <span class="font-mono text-[10.5px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">Driver: ${uncertainDim}</span>
-        </div>
-        <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 leading-snug">
-          <b class="text-slate-900">${escapeHtml(regimeLabel)} (Index ${riskScore} · ${riskLevel}):</b> ${escapeHtml(regimeGuidance)} <b>ALL</b> plots at <b>${fmt(gEnv)}″</b> P10–P90 spread (ref ${fmt(spreadRef)}″) and <b>${skewRatio >= 0 ? '+' : ''}${skewRatio.toFixed(2)}</b> Kelly skew (ref +${TAIL_CFG.kellySkew.toFixed(2)}), with <b>${tailCount}/${totalMembers}</b> members (${tailPct}%) ≥ ${fmt(tailCut)}″.${lowMed ? ' Near-dry median makes skew noisy.' : ''}
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div class="rounded-lg border border-slate-200 p-2.5 space-y-1">
-            <div class="text-[11px] font-bold text-slate-700">Range &amp; Central Values</div>
-            <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-slate-600">
-              <span>Mean: <b class="text-slate-900">${fmt(gMean)}″</b></span>
-              <span>Median: <b class="text-slate-900">${fmt(gMed)}″</b></span>
-              <span>P10–P90: <b class="text-slate-900">${fmt(gP10)}–${fmt(gP90)}″</b></span>
-              <span>IQR: <b class="text-slate-900">${fmt(gP25)}–${fmt(gP75)}″</b></span>
-              <span>P95: <b class="text-slate-900">${fmt(gP95)}″</b></span>
-              <span>Std Dev: <b class="text-slate-900">${fmt(gStd)}″</b></span>
-            </div>
-          </div>
-          <div class="rounded-lg border border-slate-200 p-2.5 space-y-1">
-            <div class="text-[11px] font-bold text-slate-700">Tail &amp; Peak Signals</div>
-            <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-slate-600">
-              <span>Bowley: <b class="text-slate-900">${bowleySkew >= 0 ? '+' : ''}${bowleySkew.toFixed(2)}</b></span>
-              <span>Kelly₉₅: <b class="text-slate-900">${skew95 >= 0 ? '+' : ''}${skew95.toFixed(2)}</b></span>
-              <span>ES₉₀/Med: <b class="text-slate-900">${gMed > 0.01 ? (gES90 / gMed).toFixed(1) + '×' : '—'}</b></span>
-              <span>Max/P90: <b class="text-slate-900">${gP90 > 0.01 ? (gMax / gP90).toFixed(1) + '×' : '—'}</b></span>
-              <span class="col-span-2 truncate">Heaviest day: <b class="text-slate-900">${peakDayLabel ? `${escapeHtml(peakDayLabel)} (${fmt(Math.max(0, peakDayMean))}″ avg)` : '—'}</b></span>
-              <span class="col-span-2 truncate">Peak spread: <b class="text-slate-900">${fmt(peakDaySpread)}″</b>${peakSpreadRatio > 0 ? ` (${peakSpreadRatio.toFixed(1)}× daily avg)` : ''}</span>
-            </div>
-          </div>
-        </div>
-        <div class="rounded-lg border border-slate-200 px-2.5 py-2">
-          <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
-            <span class="text-[11px] font-bold text-slate-700">Systems vs. ALL</span>
-            <span class="text-[10px] font-mono text-slate-500">Mean gap: <b>${fmt(sysDiv)}″</b> (${meanLo.lbl} ${fmt(meanLo.mean)}″ – ${meanHi.lbl} ${fmt(meanHi.mean)}″)</span>
-          </div>
-          <div class="grid grid-cols-12 gap-1 text-[9.5px] font-semibold text-slate-400 uppercase pb-0.5">
-            <div class="col-span-3">System</div>
-            <div class="col-span-3 text-right">Spread (Δ)</div>
-            <div class="col-span-2 text-right">Kelly</div>
-            <div class="col-span-2 text-right">Tail %</div>
-            <div class="col-span-2 text-right">Corner</div>
-          </div>
-          ${sysCompareRows}
-          <p class="text-[10.5px] text-slate-600 leading-snug mt-1.5 pt-1.5 border-t border-slate-100">
-            ${topOutlier ? `<b>Furthest from ALL:</b> ${topOutlier.s.lbl} (${topOutlier.dEnv >= 0 ? '+' : ''}${fmt(topOutlier.dEnv)}″ spread, ${topOutlier.dSkew >= 0 ? '+' : ''}${topOutlier.dSkew.toFixed(2)} skew). ` : ''}<b>Widest:</b> ${maxSpreadSys.lbl} (${fmt(maxSpreadSys.env)}″). <b>Most skewed:</b> ${maxSkewSys.lbl} (${maxSkewSys.skew >= 0 ? '+' : ''}${maxSkewSys.skew.toFixed(2)}).${topSkewDay ? ` <b>Top blowout day:</b> ${escapeHtml(formatWeekdayShort(topSkewDay.date))} (${fmt(topSkewDay.med)}→${fmt(topSkewDay.max)}″, ${topSkewDay.ratio.toFixed(1)}×).` : ''}${shortTxt}
-          </p>
-        </div>
-        <p class="text-[10px] text-slate-500 leading-snug border-t border-slate-200 pt-1.5">
-          <b>Corners:</b> Tight Core (agree, low tail) · Broad Spread (wide, balanced) · Cliff/Tail (tight core, upside outliers) · High Risk (wide + heavy upside). Thresholds and Tail Index (0–100) are uncalibrated heuristics.
-        </p>
-      </div>
-    </div>
-    ${tailChips ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-600"><span class="font-bold text-[10px] text-slate-500 mr-0.5">Tail Trigger Days:</span>${tailChips}</div>` : ''}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">${sysCards}</div>
-    ${flags.length ? `<div class="space-y-1.5">${flags.join('')}</div>` : ''}
-  `;
+    </div>`;
 
   if (hTag) {
     const excl = shortSys.map(s => `${s.lbl} (${s.dn}d)`).join(', ');
@@ -5356,21 +5234,21 @@ function stmSpreadProfile(w, M) {
 }
 
 function renderOutlook() {
-  try { renderRunShiftCard(); } catch (e) { console.warn('run shift', e); }
+  const drawRadar = () => { try { syncMemberDiagBtns(); renderRunShiftCard(); } catch (e) { console.warn('run shift', e); } };
   // Detached fallback keeps SSN.S / SSN.wins and the beeswarm building even if the card markup is ever missing.
   const box = document.getElementById('outlook-body') || document.createElement('div');
   const pill = document.getElementById('outlook-count-pill');
   let M = null;
   try { M = ssnBuild(Math.min(15, Math.max(1, STATE.horizon || 10))); } catch (e) { console.error('Storm model build failed', e); }
   SSN.S = M;
-  if (!M) { SSN.wins = []; if (pill) pill.classList.add('hidden'); box.innerHTML = '<p class="text-xs text-slate-500">Ensemble data unavailable.</p>'; stmSwarmCard(); return; }
+  if (!M) { SSN.wins = []; if (pill) pill.classList.add('hidden'); box.innerHTML = '<p class="text-xs text-slate-500">Ensemble data unavailable.</p>'; stmSwarmCard(); drawRadar(); return; }
   if (SSN.focus && !M.byId.has(SSN.focus)) SSN.focus = null;
 
   const ds = stmDayStats(M), wins = stmWindows(M, ds); SSN.wins = wins;
   wins.forEach(w => {
     w.spreadProfile = stmSpreadProfile(w, M);
   });
-  const SLOT_COUNT = 3;
+  const SLOT_COUNT = 2;
   const shownWins = wins.slice(0, SLOT_COUNT);
   const emptyCount = Math.max(0, SLOT_COUNT - shownWins.length);
   if (pill) {
@@ -5450,9 +5328,26 @@ function renderOutlook() {
     <div class="ol-empty-sub">Open slot across the next ${M.n} days. No system currently clears snow, rain, or mix thresholds.</div>
   </article>`;
 
+  const radarCard = `<article class="ol-radar rounded-lg border border-slate-200 bg-white text-slate-900 p-3 flex flex-col gap-2.5" aria-label="Tail Radar Scope">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div id="ens-diag-metric-seg" class="inline-flex rounded-md bg-slate-100 border border-slate-200 p-0.5 text-[10.5px] font-semibold" role="group" aria-label="Member diagnostic metric">
+<button type="button" data-diag-metric="liq" aria-pressed="true" onclick="setMemberDiagMetric('liq')" class="px-2 py-0.5 rounded bg-slate-900 text-white">Liquid</button>
+<button type="button" data-diag-metric="snow" aria-pressed="false" onclick="setMemberDiagMetric('snow')" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900">Snow</button>
+<button type="button" data-diag-metric="rain" aria-pressed="false" onclick="setMemberDiagMetric('rain')" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900">Rain</button>
+</div>
+<div id="ens-diag-horizon-seg" class="inline-flex rounded-md bg-slate-100 border border-slate-200 p-0.5 text-[10.5px] font-semibold" role="group" aria-label="Member diagnostic horizon">
+<button type="button" data-diag-horizon="7" aria-pressed="false" onclick="setMemberDiagHorizon(7)" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900">7d</button>
+<button type="button" data-diag-horizon="15" aria-pressed="true" onclick="setMemberDiagHorizon(15)" class="px-2 py-0.5 rounded bg-slate-900 text-white">15d</button>
+</div>
+<span id="ens-diag-horizon-tag" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">15d</span>
+    </div>
+    <div id="ens-diag-body" aria-live="polite"></div>
+  </article>`;
+
   const slotsHtml = [
     ...shownWins.map((w, i) => card(w, i)),
-    ...Array.from({ length: emptyCount }, (_, k) => emptyCard(shownWins.length + k + 1))
+    ...Array.from({ length: emptyCount }, (_, k) => emptyCard(shownWins.length + k + 1)),
+    radarCard
   ].join('');
 
   const dryDays = M.n - wins.reduce((s, w) => s + w.dur, 0);
@@ -5464,6 +5359,7 @@ function renderOutlook() {
       <span><b class="font-semibold text-slate-700">${dryDays}</b> of ${M.n} days outside any storm window${extraNote}</span>
       <span class="text-[10.5px] text-slate-400">Thresholds (heuristic): snow ≥0.75″ (25%) / 3″ (18%) / 6″ (10%) · rain ≥0.15″ (30%) · mix ≥0.15″ liq (30%)</span>
     </div>`;
+  drawRadar();
   stmSwarmCard();
 }
 
