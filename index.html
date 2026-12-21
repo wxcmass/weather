@@ -8110,6 +8110,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ======================== BUFR-STYLE MODEL PRECIP COMPARISON ======================== */
 const BUFR_WINDOWS = [48, 84, 120, 168, 240];
+const BUFR_MAX_ROWS = 12; // newest runs listed, all visible models combined
 const BUFR_Y_MAX = 0.5; // fixed shared hourly scale: 0–0.50 in/h L.E. (taller bars are clipped and capped)
 // "Main" precip events get a bracket + total above them. An event is a run of wet hours; dry gaps up to
 // BUFR_EVENT_MAX_GAP hours are bridged, and NO DATA always ends it. Tweak these three to taste.
@@ -8244,114 +8245,51 @@ function _bufrBuildCycleRows(label, modelId, timesH, curRow, curInitTs, curRunTa
     };
   };
 
-  // Gather every candidate run: the live run and the archived snapshot
-  const cands = [];
-  const curHr = _bufrExtractCycleHour(curRunTag, curInitTs);
-  if (curHr !== null) cands.push({ hr: curHr, ts: curInitTs || Date.now() / 1000, row: curRow });
+  // Every real run (live + archive), one per init time. No placeholder rows are created.
+  const hasData = r => r.bars.some(b => b !== null);
+  const byTs = new Map();
   for (const e of list) {
-    if (!e) continue;
-    const hr = _bufrExtractCycleHour(e.runTag, e.initTs);
-    if (hr === null) continue;
-    cands.push({ hr, ts: e.initTs || (e.savedAt ? e.savedAt / 1000 : 0), entry: e });
+    const ts = e.initTs || (e.savedAt ? e.savedAt / 1000 : 0);
+    if (!ts || _bufrExtractCycleHour(e.runTag, e.initTs) === null) continue;
+    const row = { ...buildCachedRow(e), sortTs: ts };
+    if (hasData(row)) byTs.set(ts, row);
   }
 
+  // Same data under two init times (meta.json can advance before the forecast endpoint does).
+  // Dry stretches are not treated as duplicates, since separate runs can legitimately match there.
   const rowsSameData = (rA, rB) => {
-    if (!rA?.bars || !rB?.bars) return false;
-    let n = 0, diff = 0;
+    let n = 0, diff = 0, wet = 0;
     for (let i = 0; i < timesH.length; i++) {
       const a = rA.bars[i], b = rB.bars[i];
       if (!a || !b) continue;
-      n++; diff += Math.abs(a.val - b.val);
+      n++; diff += Math.abs(a.val - b.val); wet += a.val;
     }
-    return n >= 24 && diff < 0.02;
+    return n >= 24 && wet >= 0.02 && diff < 0.02;
   };
 
-  // Ignore runs far older than the newest one (48h window so 6-hourly cycles like 18Z stay available)
-  const newestTs = cands.length ? Math.max(...cands.map(c => c.ts)) : 0;
-  const MAX_AGE_S = 48 * 3600;
-  const byCycle = new Map();
-  for (const c of cands) {
-    if (newestTs - c.ts > MAX_AGE_S) continue;
-    const ex = byCycle.get(c.hr);
-    if (ex && ex.ts >= c.ts) continue;
-    byCycle.set(c.hr, { ts: c.ts, row: c.row || buildCachedRow(c.entry) });
-  }
-
-  // Deduplicate runs that carry identical precipitation data across two different cycle hours
-  // (e.g. when meta.json advances to a new cycle before the forecast endpoint serves it).
-  // Keep the earliest run timestamp that originally produced that data, while preserving distinct cycle hours
-  // if they differ in phase/snow/rain composition.
-  const orderedEntries = [...byCycle.entries()].sort((a, b) => a[1].ts - b[1].ts);
-  const uniqueRows = [];
-  for (const [hr, v] of orderedEntries) {
-    if (uniqueRows.some(u => rowsSameData(u.row, v.row))) {
-      byCycle.delete(hr);
-    } else {
-      uniqueRows.push(v);
+  let lead = null;
+  if (hasData(curRow)) {
+    if (curInitTs) byTs.set(curInitTs, { ...curRow, sortTs: curInitTs }); // live data wins over its archived copy
+    else if (![...byTs.values()].some(r => rowsSameData(curRow, r))) {
+      lead = { ...curRow, title: `Latest ${label}`, sortTs: Date.now() / 1000 };
     }
   }
 
-  let newestHr = null, bestTs = -Infinity;
-  for (const [hr, v] of byCycle.entries()) {
-    if (v.ts >= bestTs) { bestTs = v.ts; newestHr = hr; }
+  const kept = [];
+  for (const row of [...byTs.values()].sort((a, b) => a.sortTs - b.sortTs)) {
+    if (!kept.length || !rowsSameData(kept[kept.length - 1], row)) kept.push(row);
   }
+  if (lead) kept.push(lead);
+  kept.reverse(); // newest first
 
-  // If the live run has no readable init hour, always show it first
-  let lead = [];
-  if (curHr === null) {
-    // Live run has no init time ("LATEST"): if it matches any archived run, merge them into one row
-    const match = newestHr !== null && rowsSameData(curRow, byCycle.get(newestHr)?.row)
-      ? byCycle.get(newestHr)
-      : null;
-    if (match) byCycle.set(newestHr, { ts: match.ts, row: { ...curRow, title: match.row.title, sub: `${String(newestHr).padStart(2, '0')}Z run` } });
-    else lead = [curRow];
-  }
-  let targets = [];
-  if (newestHr !== null) {
-    const baseHr = Math.floor(newestHr / 6) * 6;
-    // Newest run first (works for hourly-cycling models such as RRFS), then the 6-hourly cycles
-    targets = [newestHr, ...[0, 6, 12, 18].map(off => (baseHr - off + 24) % 24)];
-  } else {
-    targets = [18, 12, 6, 0];
-  }
-  targets = [...new Set(targets)].slice(0, 4 - lead.length);
-
-  const cycleRows = targets.map(hr => {
-    const found = byCycle.get(hr);
-    // Only accept a run that is genuinely within ~20h of the newest run; an older same-hour run (e.g. yesterday's 12z)
-    // would otherwise sit in a "newer" slot and break the newest -> oldest order. The 24h-earlier run is shown as the "old" row.
-    if (found && (bestTs - found.ts) < 20 * 3600) return { ...found.row, sortTs: found.ts };
-    const zLbl = String(hr).padStart(2, '0') + 'Z';
-    const diffH = newestHr !== null ? (newestHr - hr + 24) % 24 : 0;
-    return {
-      title: `${zLbl} ${label}`,
-      sub: 'No cached run',
-      total: 0, rain: 0, snow: 0, mix: 0,
-      isDaily: false, isCached: true,
-      bars: timesH.map(() => null),
-      sortTs: bestTs > 0 ? bestTs - diffH * 3600 : 0
-    };
+  // A repeated cycle hour gets its UTC date so the two can be told apart (e.g. "12/19 18Z ECMWF")
+  const seenHr = new Set();
+  return kept.map(row => {
+    if (row === lead) return row;
+    const d = new Date(row.sortTs * 1000), hr = d.getUTCHours();
+    if (!seenHr.has(hr)) { seenHr.add(hr); return row; }
+    return { ...row, title: `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(hr).padStart(2, '0')}Z ${label}` };
   });
-  // Extra row: the same cycle hour as the newest run, one day earlier (e.g. 00z, 18z, 12z, 06z, then "00z old")
-  const oldHr = newestHr !== null ? newestHr : targets[0];
-  const oldCand = cands
-    .filter(c => c.entry && c.hr === oldHr && c.ts > 0 && (bestTs - c.ts) >= 20 * 3600 && (bestTs - c.ts) <= 28 * 3600)
-    .sort((a, b) => b.ts - a.ts)[0];
-  let oldRow;
-  if (oldCand) {
-    const r = buildCachedRow(oldCand.entry);
-    oldRow = { ...r, title: r.title.replace(/^(\S+)\s/, '$1 old '), sortTs: oldCand.ts || r.sortTs || 0 };
-  } else {
-    oldRow = {
-      title: `${String(oldHr).padStart(2, '0')}Z old ${label}`,
-      sub: 'No cached run',
-      total: 0, rain: 0, snow: 0, mix: 0,
-      isDaily: false, isCached: true,
-      bars: timesH.map(() => null),
-      sortTs: bestTs > 0 ? bestTs - 24 * 3600 : 0
-    };
-  }
-  return [...lead, ...cycleRows, oldRow];
 }
 
 function renderBufrComparison() {
@@ -8437,8 +8375,7 @@ function renderBufrComparison() {
       if (r.validCount === undefined) {
         r.validCount = (r.bars || []).filter(b => b !== null).length;
       }
-      if (r.validCount === 0 && !r.status) r.status = 'No archive';
-      else if (r.validCount < timesH.length && !r.status) r.status = `${r.validCount}/${timesH.length}h`;
+      if (r.validCount < timesH.length && !r.status) r.status = `${r.validCount}/${timesH.length}h`;
       rows.push(r);
     });
   };
@@ -8474,6 +8411,11 @@ function renderBufrComparison() {
       cur.delta = prev ? (cur.total - prev.total) : null;
     }
   });
+
+  // Keep only the newest runs that actually have data
+  const shown = rows.filter(r => r.validCount > 0).slice(0, BUFR_MAX_ROWS);
+  rows.length = 0;
+  rows.push(...shown);
 
   if (!rows.length) {
     clearCanvasById('bufrComparisonCanvas');
