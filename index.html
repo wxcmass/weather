@@ -243,6 +243,18 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-dd h4{font-size:11px;color:#475569;margin:0 0 5px;font-weight:600}
 #ssn-daily .ssn-det{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;border-top:1px solid #e2e8f0;font:600 11.5px 'JetBrains Mono',monospace;margin-top:3px;padding-top:5px}
 #ssn-daily .ssn-lad,#ssn-daily .ssn-mrow{font-weight:500}
+#ssn-daily .ssn-tag.lk{background:#0f172a;color:#fff;border-color:#0f172a}
+#ssn-daily .ssn-nav{display:inline-flex;gap:4px;margin-left:4px}
+#ssn-daily .ssn-nav button{font:600 12px 'JetBrains Mono',monospace;min-width:24px;height:22px;padding:0 7px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#0f172a;cursor:pointer}
+#ssn-daily .ssn-nav button:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8}
+#ssn-daily .ssn-nav button:disabled{opacity:.35;cursor:default}
+#ssn-daily .ssn-nav .ssn-nav-clear{font-family:Inter,sans-serif;font-weight:600;font-size:11px}
+#ssn-daily .ssn-hist{border-top:1px solid #e2e8f0;margin-top:8px;padding-top:6px}
+#ssn-daily .ssn-hr{display:grid;grid-template-columns:74px minmax(0,1fr) 30px 38px;gap:8px;align-items:center;font:500 11px 'JetBrains Mono',monospace;margin:2px 0;font-variant-numeric:tabular-nums}
+#ssn-daily .ssn-hbar{display:flex;height:9px;background:#f1f5f9;border-radius:2px;overflow:hidden}
+#ssn-daily .ssn-hbar i{display:block;height:100%}
+#ssn-daily .ssn-hr b{text-align:right}
+#ssn-daily .ssn-hr small{color:#64748b;text-align:right}
 .ssn-mx td{text-align:center;padding:10px 4px;border-bottom:1px solid #e2e8f0;border-right:1px solid rgba(255,255,255,.65);font:600 12px 'JetBrains Mono',monospace;cursor:pointer;transition:filter .1s}
 .ssn-mx td:hover{filter:brightness(.95)}
 .ssn-mx td:last-child{border-right:none;border-left:2px solid #94a3b8}
@@ -5705,8 +5717,13 @@ function ssnDayDetail(i, tag) {
     return `<div class="ssn-mrow"><span><i class="ssn-dotk sm" style="background:${s.col}"></i><b>${s.s}</b></span><span>mean ${ssnF2(ssnMean(v))}"</span><span>${ssnPct(ssnGE(v, .1) / n)} ≥0.1"</span><span>max ${ssnF2(Math.max(0, ...v))}"</span></div>`;
   }).join('');
   const dets = x.det.filter(z => z.v != null).map(z => `<span style="color:${z.col}"><i class="ssn-dotk sm ring" style="background:${z.col}"></i>${z.nm} ${ssnF2(z.v)}"</span>`).join('');
-  return `<div class="ssn-dd-head"><div class="ssn-dd-title"><b>${ssnLong(x.d)}</b><span class="ssn-tag">${tag}</span></div><div class="ssn-dd-chips"><span class="ssn-chip ssn-chip-blue">Mean ${ssnF2(x.mean)}"</span><span class="ssn-chip ssn-chip-slate">Median ${ssnF2(x.med)}"</span><span class="ssn-chip ssn-chip-slate">Middle 50% ${ssnF2(x.q25)}–${ssnF2(x.q75)}"</span><span class="ssn-chip ssn-chip-sky">P90 ${ssnF2(x.p90)}" · Max ${ssnF2(x.max)}"</span></div></div>
-<div class="ssn-dd-grid"><div><h4>Chance of at least</h4>${ladder}</div><div><h4>By ensemble</h4>${models}<div class="ssn-det"><em>Deterministic</em>${dets || '<span class="text-slate-400">no runs</span>'}</div></div></div>`;
+  const HB = [['<0.05"', 0, .05], ['0.05–0.5"', .05, .5], ['0.5–1"', .5, 1], ['1–2"', 1, 2], ['2–4"', 2, 4], ['4–6"', 4, 6], ['6"+', 6, Infinity]];
+  const hrows = HB.map(([lb, lo, hi]) => { const per = M.srcs.map(s => ({ s, k: M.members.filter(m => m.src === s.s && m.daily[i] != null && m.daily[i] >= lo && m.daily[i] < hi).length })); return { lb, per, tot: per.reduce((a, p) => a + p.k, 0) }; });
+  const hmax = Math.max(1, ...hrows.map(r => r.tot));
+  const hist = `<div class="ssn-hist"><h4>Where the ${N} members land</h4>${hrows.map(r => `<div class="ssn-hr"><span>${r.lb}</span><div class="ssn-hbar">${r.per.filter(p => p.k).map(p => `<i title="${p.s.s}: ${p.k} members" style="width:${(p.k / hmax * 100).toFixed(2)}%;background:${p.s.col}"></i>`).join('')}</div><b>${r.tot}</b><small>${Math.round(r.tot / N * 100)}%</small></div>`).join('')}</div>`;
+  const nav = `<span class="ssn-nav"><button type="button" data-act="lockto" data-to="${i - 1}" ${i <= 0 ? 'disabled' : ''} aria-label="Previous day" title="Lock previous day">‹</button><button type="button" data-act="lockto" data-to="${i + 1}" ${i >= days.length - 1 ? 'disabled' : ''} aria-label="Next day" title="Lock next day">›</button>${SSN.lock != null ? '<button type="button" class="ssn-nav-clear" data-act="unlock" title="Unlock (Esc)">Clear</button>' : ''}</span>`;
+  return `<div class="ssn-dd-head"><div class="ssn-dd-title"><b>${ssnLong(x.d)}</b><span class="ssn-tag${tag === 'Locked' ? ' lk' : ''}">${tag}</span>${nav}</div><div class="ssn-dd-chips"><span class="ssn-chip ssn-chip-blue">Mean ${ssnF2(x.mean)}"</span><span class="ssn-chip ssn-chip-slate">Median ${ssnF2(x.med)}"</span><span class="ssn-chip ssn-chip-slate">Middle 50% ${ssnF2(x.q25)}–${ssnF2(x.q75)}"</span><span class="ssn-chip ssn-chip-sky">P90 ${ssnF2(x.p90)}" · Max ${ssnF2(x.max)}"</span></div></div>
+<div class="ssn-dd-grid"><div><h4>Chance of at least</h4>${ladder}</div><div><h4>By ensemble</h4>${models}<div class="ssn-det"><em>Deterministic</em>${dets || '<span class="text-slate-400">no runs</span>'}</div></div></div>${hist}`;
 }
 
 function ssnPreview(i) {
@@ -5767,7 +5784,7 @@ ${tiles}
 ${row('Mean', x => `<b>${ssnF2(x.mean)}</b>`, x => tint(x.mean, mScale))}${row('P90', x => ssnF2(x.p90), x => tint(x.p90, qScale))}${row('≥1"', x => ssnPct(x.p1), x => tint(x.p1, 1))}
 </div></div></div>
 <div class="ssn-dd">${ssnDayDetail(base, SSN.lock != null ? 'Locked' : 'Snowiest day')}</div>
-<div class="text-[11px] text-slate-500 mt-2">Hover a day to preview · click or press Enter to lock · ←/→ to move between days.</div>`;
+<div class="text-[11px] text-slate-500 mt-2">Hover a day to preview · click (or Enter) to lock it · ‹ › step between locked days · click again, Clear, or Esc to unlock · ←/→ moves focus.</div>`;
   if (active != null) { const el = root.querySelector(`.ssn-day[data-day="${active}"]`); if (el) el.focus(); }
 }
 
@@ -5818,6 +5835,8 @@ function ssnAct(a, el) {
   else if (a === 'focus') { SSN.focus = SSN.focus === d.mid ? null : d.mid; stmSwarmCard(); }
   else if (a === 'clearfocus') { SSN.focus = null; stmSwarmCard(); }
   else if (a === 'lock') { const i = +d.day; SSN.lock = SSN.lock === i ? null : i; ssnDaily(); }
+  else if (a === 'lockto') { const i = +d.to; if (SSN.dd && i >= 0 && i < SSN.dd.days.length) { SSN.lock = i; ssnDaily(); } }
+  else if (a === 'unlock') { SSN.lock = null; ssnDaily(); }
 }
 function ssnBind() {
   if (SSN.bound) return; SSN.bound = true;
@@ -5827,6 +5846,7 @@ function ssnBind() {
   document.addEventListener('focusin', e => { const el = dayEl(e); if (el && SSN.dd) ssnPreview(+el.dataset.day); });
   document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.ssn-sec [data-act]'); if (!el || el.tagName === 'SELECT') return; e.preventDefault(); ssnAct(el.dataset.act, el); });
   document.addEventListener('change', e => { const el = e.target.closest && e.target.closest('.ssn-sec select[data-act]'); if (el) ssnAct(el.dataset.act, el); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && SSN.lock != null && SSN.dd) { SSN.lock = null; ssnDaily(); } });
   document.addEventListener('keydown', e => {
     const el = e.target.closest && e.target.closest('.ssn-day'); if (!el) return;
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ssnAct('lock', el); }
