@@ -8,6 +8,9 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22%3E%3Cdefs%3E%3ClinearGradient%20id=%22bg%22%20x1=%220%22%20y1=%220%22%20x2=%221%22%20y2=%221%22%3E%3Cstop%20offset=%220%25%22%20stop-color=%22%23ff5ea8%22/%3E%3Cstop%20offset=%2255%25%22%20stop-color=%22%23ec4899%22/%3E%3Cstop%20offset=%22100%25%22%20stop-color=%22%23be185d%22/%3E%3C/linearGradient%3E%3CradialGradient%20id=%22sun%22%20cx=%2250%25%22%20cy=%2250%25%22%20r=%2250%25%22%3E%3Cstop%20offset=%220%25%22%20stop-color=%22%23fef08a%22/%3E%3Cstop%20offset=%2265%25%22%20stop-color=%22%23facc15%22/%3E%3Cstop%20offset=%22100%25%22%20stop-color=%22%23f59e0b%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect%20width=%22100%22%20height=%22100%22%20rx=%2222%22%20fill=%22url%28%23bg%29%22/%3E%3Ccircle%20cx=%2265%22%20cy=%2234%22%20r=%2216%22%20fill=%22url%28%23sun%29%22/%3E%3Cpath%20d=%22M25%2068h43a13%2013%200%200%200%201.5-25.9A18%2018%200%200%200%2033%2036a14%2014%200%200%200-8%2025.5V68z%22%20fill=%22%23ffffff%22/%3E%3Cpath%20d=%22M35%2076l-3%208M49%2076l-3%208M63%2076l-3%208%22%20stroke=%22%23fbcfe8%22%20stroke-width=%224.5%22%20stroke-linecap=%22round%22/%3E%3C/svg%3E" />
 <title>Clinton, MA — Temp, Rain &amp; Snow Model &amp; Ensemble View</title>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin />
+<link rel="preconnect" href="https://ensemble-api.open-meteo.com" crossorigin />
+<link rel="preconnect" href="https://api.weather.gov" crossorigin />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -479,10 +482,14 @@ table.ssn-mx,table.ssn-ht{min-width:640px}
 .ssn-scroll::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:9999px}
 .ssn-scroll::-webkit-scrollbar-thumb:hover{background:#64748b}
 section{max-width:100%!important}
+:where(a,button,input,select,summary,[tabindex]):focus-visible{outline:2px solid #0284c7;outline-offset:2px}
+:where(button,[data-act]){touch-action:manipulation}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{transition-duration:.01ms!important}}
 </style>
 <!-- wx-shared.js omitted for standalone mode; native IndexedDB fallback is active -->
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen">
+<noscript><p style="padding:16px;text-align:center">This forecast dashboard needs JavaScript turned on.</p></noscript>
 <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95">
 <div class="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3">
 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
@@ -747,10 +754,10 @@ section{max-width:100%!important}
 </section>
 
 
+<section id="ssn-daily" class="ssn-sec rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Blended daily new snowfall"></section>
+
 <!-- Beeswarm: member snowfall spread (its own element) -->
 <section id="ssn-swarm" class="ssn-sec empty:hidden rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Ensemble member snowfall spread"></section>
-
-<section id="ssn-daily" class="ssn-sec rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Blended daily new snowfall"></section>
 
 <section id="ssn-matrix" class="ssn-sec rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Daily exceedance matrix and cumulative odds"></section>
 
