@@ -176,6 +176,8 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-band{width:26px}
 #ssn-daily .ssn-iqr{width:14px}
 #ssn-daily .ssn-dry{position:absolute;left:50%;bottom:0;width:16px;height:3px;transform:translateX(-50%);border-radius:2px 2px 0 0;background:#cbd5e1;z-index:3}
+#ssn-daily .ssn-over{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:7;padding:0 4px;min-width:20px;height:15px;border-radius:3px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font:600 9.5px/13px 'JetBrains Mono',ui-monospace,monospace;text-align:center;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;transition:background-color .12s,color .12s,border-color .12s}
+#ssn-daily .ssn-day:hover .ssn-over,#ssn-daily .ssn-day.ssn-lock .ssn-over{background:#0f172a;color:#fff;border-color:#0f172a}
 #ssn-daily .ssn-dd-title{display:flex;align-items:center;gap:8px;font-size:13px}
 #ssn-daily .ssn-tag{padding:1px 8px}
 #ssn-daily .ssn-dd-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -5701,24 +5703,27 @@ function ssnDaily() {
   const days = ssnDayStats(M), N = M.members.length; let pk = 0; days.forEach((x, i) => { if (x.mean > days[pk].mean) pk = i; });
   if (SSN.lock != null && (SSN.lock < 0 || SSN.lock >= days.length)) SSN.lock = null;
   SSN.dd = { M, days, pk }; SSN.hov = null;
-  // linear scale with dynamic yMax cap
-  const maxAll = Math.max(0, ...days.map(x => Math.max(x.p90, x.mean, ...x.det.map(z => z.v || 0))));
-  const yMax = [4, 6, 8, 10, 15, 20, 30, 40].find(n => n >= maxAll * 1.05) || Math.ceil(maxAll * 1.1);
+  // linear scale capped around the P90 mark (4" default floor)
+  const maxP90 = Math.max(0, ...days.map(x => x.p90 || 0));
+  const yMax = maxP90 * 1.05 <= 4 ? 4 : Math.ceil(maxP90 * 1.05);
   const Y = v => Math.min(100, Math.max(0, v) / yMax * 100);
-  const stp = yMax <= 4 ? 0 : yMax <= 10 ? 2 : yMax <= 20 ? 5 : 10, tv = stp ? Array.from({ length: Math.floor(yMax / stp + 1e-9) }, (_, k) => (k + 1) * stp) : [.5, 1, 2, 3, 4];
+  const stp = yMax <= 4 ? 0 : yMax <= 8 ? 2 : yMax <= 16 ? 3 : yMax <= 25 ? 5 : 10, tv = stp ? Array.from({ length: Math.floor(yMax / stp + 1e-9) }, (_, k) => (k + 1) * stp) : [.5, 1, 2, 3, 4];
+  if (stp && tv[tv.length - 1] !== yMax) tv.push(yMax);
   if (!tv.includes(1) && yMax <= 15) tv.unshift(1); // label 1" when axis scale allows room
   let ticks = `<div class="ssn-ytick" style="bottom:0"><span>0"</span></div>`;
   tv.forEach(t => { ticks += `<div class="ssn-ytick${t === .1 ? ' m' : ''}" style="bottom:${Y(t)}%"><span>${t < 1 ? (t === .25 ? '0.25' : t.toFixed(1)) : t}"</span></div>`; });
   const lk = i => SSN.lock === i ? ' ssn-lock' : '', g = `grid-template-columns:64px repeat(${M.n},minmax(0,1fr))`;
   const cols = days.map((x, i) => {
     const dry = x.p01 < .05 && !x.det.some(z => (z.v || 0) >= .1);
-    const dots = M.members.map((m, k) => { const v = m.daily[i]; if (v == null || v < .004) return ''; const j = ((k * 7919) % 97) / 97 - .5; return `<i class="ssn-md" style="bottom:calc(${Y(v).toFixed(2)}% - 2px);left:calc(50% + ${(j * 64).toFixed(1)}% - 2px);background:${m.col}"></i>`; }).join('');
+    let over = 0, overMax = 0;
+    const dots = M.members.map((m, k) => { const v = m.daily[i]; if (v == null || v < .004) return ''; if (v > yMax) { over++; if (v > overMax) overMax = v; return ''; } const j = ((k * 7919) % 97) / 97 - .5; return `<i class="ssn-md" style="bottom:calc(${Y(v).toFixed(2)}% - 2px);left:calc(50% + ${(j * 64).toFixed(1)}% - 2px);background:${m.col}"></i>`; }).join('');
+    const overTag = over > 0 ? `<span class="ssn-over" title="${over} member${over === 1 ? '' : 's'} exceed ${yMax}&quot; (max ${ssnF2(overMax)}&quot;)">+${over}</span>` : '';
     const band = x.p90 >= .004 ? `<div class="ssn-band" style="bottom:${Y(x.p10)}%;height:${Math.max(1.5, Y(x.p90) - Y(x.p10))}%"></div>` : '';
     const iqr = x.q75 >= .004 ? `<div class="ssn-iqr" style="bottom:${Y(x.q25)}%;height:${Math.max(1.2, Y(x.q75) - Y(x.q25))}%"></div>` : `<div class="ssn-dry"></div>`;
     const med = x.med >= .004 ? `<div class="ssn-medl" style="bottom:calc(${Y(x.med)}% - 1px)"></div>` : '';
     const mean = x.mean >= .004 ? `<i class="ssn-mean" style="bottom:calc(${Y(x.mean)}% - 5px)"></i>` : '';
     const ad = x.det.filter(z => z.v != null), dd = ad.map((z, di) => `<i class="ssn-ddot" title="${escapeHtml(z.nm)} ${ssnF2(z.v)} in" style="bottom:calc(${Y(z.v)}% - 5.5px);margin-left:${-5.5 + (ad.length === 1 ? 0 : (di - (ad.length - 1) / 2) * 11)}px;background:${z.col}"></i>`).join('');
-    return `<div class="ssn-day${i % 2 === 1 ? ' alt' : ''}${dry ? ' dry' : ''}${lk(i)}" tabindex="0" role="button" data-act="lock" data-day="${i}" aria-label="${escapeHtml(ssnLong(x.d))}: mean ${ssnF2(x.mean)} in, ${ssnPct(x.p05)} chance of at least 0.5 in">${dots}${band}${iqr}${med}${mean}${dd}</div>`;
+    return `<div class="ssn-day${i % 2 === 1 ? ' alt' : ''}${dry ? ' dry' : ''}${lk(i)}" tabindex="0" role="button" data-act="lock" data-day="${i}" aria-label="${escapeHtml(ssnLong(x.d))}: mean ${ssnF2(x.mean)} in, ${ssnPct(x.p05)} chance of at least 0.5 in${over > 0 ? `, ${over} members above ${yMax} in` : ''}">${dots}${band}${iqr}${med}${mean}${dd}${overTag}</div>`;
   }).join('');
   const cell = (i, h, cls, bg) => `<div class="ssn-tc ${cls || ''}${lk(i)}" data-act="lock" data-day="${i}" style="${bg || ''}">${h}</div>`;
   const row = (lab, f, bg) => `<div class="ssn-tr ssn-thin" style="${g}"><div class="ssn-tl">${lab}</div>${days.map((x, i) => cell(i, f(x), '', bg(x))).join('')}</div>`;
@@ -5734,7 +5739,7 @@ function ssnDaily() {
 <div class="ssn-tile"><span>Model agreement</span><b><i class="ssn-cons ssn-cons-${String(w.cons).replace('/', '')}"></i>${w.cons}</b><small>${w.per.filter(p => p.n).map(p => `${p.s} ${ssnF2(p.mean)}"`).concat(w.dets.filter(d => d.v != null).map(d => `${d.nm} ${ssnF2(d.v)}"${d.partial ? ' (partial)' : ''}`)).join(' · ')}</small></div></div>`;
   const legend = `<div class="ssn-key"><span><i class="ssn-key-iqr"></i>Middle 50%</span><span><i class="ssn-key-band"></i>10–90% range</span><span><i class="ssn-key-med"></i>Median</span><span><i class="ssn-dia" style="background:#fff;border:1.75px solid #0b1b3a"></i>Mean</span><span class="ssn-key-sep"></span><span class="ssn-key-grp">Members</span>${M.srcs.map(s => `<span><i class="ssn-dotk sm" style="background:${s.col}"></i>${s.s}</span>`).join('')}<span class="ssn-key-sep"></span><span class="ssn-key-grp">Models</span>${M.dets.map(d => `<span><i class="ssn-dotk ring" style="background:${d.col}"></i>${d.nm}</span>`).join('')}</div>`;
   const base = SSN.lock != null ? SSN.lock : pk;
-  root.innerHTML = `<div class="ssn-head"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily New Snowfall [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Pooled blend · ${N} members</span></div><p class="ssn-sub">One dot per ensemble member. Linear scale, 0–4" by default; the axis expands automatically when a bigger storm shows up.</p></div>${legend}</div>
+  root.innerHTML = `<div class="ssn-head"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily New Snowfall [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Pooled blend · ${N} members</span></div><p class="ssn-sub">One dot per ensemble member. Linear scale, 0–4" by default; grows to ~P90 for bigger storms, with a +N tag for members above the top.</p></div>${legend}</div>
 ${tiles}
 <div class="ssn-plotwrap"><div class="ssn-scroll"><div class="ssn-inner">
 <div class="ssn-tr ssn-th0" style="${g}"><div class="ssn-tl"></div>${head}</div>
