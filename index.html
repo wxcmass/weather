@@ -787,7 +787,7 @@ section{max-width:100%!important}
 <div id="bufr-label-rail" class="shrink-0 w-[168px] sm:w-[196px] bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
 <div id="bufr-scroll-wrap" class="relative flex-1 min-w-0 overflow-hidden">
 <div class="w-full">
-<canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison with total liquid-equivalent precipitation marked above each main multi-hour precipitation event"></canvas>
+<canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison with total liquid-equivalent precipitation marked above each main multi-hour precipitation event; night hours are shaded and the daylight length is shown for each date"></canvas>
 </div>
 <div id="bufr-tooltip" class="hidden pointer-events-none absolute z-20 w-64 rounded-lg bg-white/95 backdrop-blur-sm text-slate-900 border border-slate-300 p-2.5 shadow-xl text-xs font-mono"></div>
 </div>
@@ -800,6 +800,8 @@ section{max-width:100%!important}
 <span class="inline-flex items-center gap-1 text-pink-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-pink-600" style="background:repeating-linear-gradient(-45deg,#ec4899,#ec4899 2px,#fbcfe8 2px,#fbcfe8 4px)"></i>Mix / Freezing rain / Sleet</span>
 <span class="inline-flex items-center gap-1 text-slate-500"><i class="w-2.5 h-2.5 rounded-[2px] bg-slate-300 inline-block"></i>NO DATA</span>
 <span class="inline-flex items-center gap-1 text-slate-700"><i class="inline-block w-4 h-1.5 border-t-[1.5px] border-x-[1.5px] border-slate-900"></i>Event total</span>
+<span class="inline-flex items-center gap-1 text-slate-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-slate-300" style="background:rgba(100,116,139,0.22)"></i>Night</span>
+<span class="inline-flex items-center gap-1 text-amber-700"><i class="w-2 h-2 rounded-full inline-block" style="background:#f59e0b"></i>Daylight length &middot; sunrise&ndash;sunset</span>
 </div>
 <div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared hourly scale: 0–0.50 in/h L.E. · 168h window · grey hatch = NO DATA</div>
 </div>
@@ -8292,6 +8294,97 @@ function _bufrBuildCycleRows(label, modelId, timesH, curRow, curInitTs, curRunTa
   });
 }
 
+// ---- Daylight (sunrise / sunset) for the BUFR chart ----
+// Computed locally from the viewed lat/lon with the standard sunrise equation (about +/-1 min), so it covers every date in
+// the window for any location and needs no extra API fields, requests or cache changes.
+function _bufrClock(min, long) {
+  const h = Math.floor(min / 60) % 24, m = min % 60;
+  const h12 = h % 12 === 0 ? 12 : h % 12, mm = String(m).padStart(2, '0');
+  return long ? `${h12}:${mm} ${h >= 12 ? 'PM' : 'AM'}` : `${h12}:${mm}${h >= 12 ? 'p' : 'a'}`;
+}
+function _bufrDur(min) { return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}m`; }
+function _bufrDurShort(min) { return `${(min / 60).toFixed(1).replace(/\.0$/, '')}h`; }
+// Wall-clock date + minutes after midnight of an instant in the viewed time zone (rounded to the nearest minute)
+function _bufrLocalParts(ms, tz) {
+  const t = new Date(Math.round(ms / 60000) * 60000);
+  let s;
+  try { s = t.toLocaleString('sv-SE', { timeZone: tz }); } catch (e) { s = t.toLocaleString('sv-SE', { timeZone: 'UTC' }); }
+  return { iso: s.slice(0, 10), min: Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16)) };
+}
+// Sunrise / sunset instants (UTC ms) for one calendar date at lat/lon, or { polar: 'day' | 'night' }
+function _bufrSunEvents(y, mo, d, lat, lon) {
+  const rad = Math.PI / 180;
+  const n = Math.round(Date.UTC(y, mo - 1, d, 12) / 86400000 + 2440587.5 - 2451545.0);
+  const jStar = n - lon / 360;                                   // mean solar noon (lon: east positive)
+  const M = (357.5291 + 0.98560028 * jStar) % 360, Mr = M * rad;
+  const C = 1.9148 * Math.sin(Mr) + 0.0200 * Math.sin(2 * Mr) + 0.0003 * Math.sin(3 * Mr);
+  const lam = ((M + C + 180 + 102.9372) % 360) * rad;            // ecliptic longitude
+  const jTransit = 2451545.0 + jStar + 0.0053 * Math.sin(Mr) - 0.0069 * Math.sin(2 * lam);
+  const sinDec = Math.sin(lam) * Math.sin(23.4397 * rad), cosDec = Math.sqrt(1 - sinDec * sinDec);
+  const phi = lat * rad;
+  const cosH = (Math.sin(-0.833 * rad) - Math.sin(phi) * sinDec) / (Math.cos(phi) * cosDec);
+  if (cosH > 1) return { polar: 'night' };
+  if (cosH < -1) return { polar: 'day' };
+  const w = Math.acos(cosH) / rad;                               // half day length in degrees of hour angle
+  const toMs = J => (J - 2440587.5) * 86400000;
+  return { riseMs: toMs(jTransit - w / 360), setMs: toMs(jTransit + w / 360) };
+}
+// Per-date sun info for the hours on the chart, plus daylight intervals in chart-column units
+function _bufrSunModel(timesH) {
+  const lat = Number(STATE.lat), lon = Number(STATE.lon);
+  if (!timesH.length || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const tz = STATE.tz || 'America/New_York';
+  const utcOf = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +(s.slice(11, 13) || 0));
+  const t0 = utcOf(timesH[0]);
+  const keyToIdx = new Map(timesH.map((t, i) => [t.slice(0, 13), i]));
+  // Column position (fractional hours from the first column) of a local date + minutes-after-midnight
+  const colAt = (iso, min) => {
+    const base = Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10), 0, min);
+    const dt = new Date(base), mins = dt.getUTCMinutes();
+    const hit = keyToIdx.get(dt.toISOString().slice(0, 13));
+    return (hit !== undefined ? hit : (base - mins * 60000 - t0) / 3600000) + mins / 60;
+  };
+  const byDate = new Map(), intervals = [];
+  const dayMs = 86400000;
+  const firstD = Date.UTC(+timesH[0].slice(0, 4), +timesH[0].slice(5, 7) - 1, +timesH[0].slice(8, 10));
+  const lastT = timesH[timesH.length - 1];
+  const lastD = Date.UTC(+lastT.slice(0, 4), +lastT.slice(5, 7) - 1, +lastT.slice(8, 10));
+  for (let ms = firstD - dayMs; ms <= lastD + dayMs; ms += dayMs) {
+    const dt = new Date(ms), iso = dt.toISOString().slice(0, 10);
+    const ev = _bufrSunEvents(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate(), lat, lon);
+    if (ev.polar === 'day') {
+      byDate.set(iso, { polar: 'day', durTxt: _bufrDur(1440), durShort: _bufrDurShort(1440), spanTxt: '', riseTxt: '', setTxt: '' });
+      intervals.push([colAt(iso, 0), colAt(iso, 1440)]);
+    } else if (ev.polar === 'night') {
+      byDate.set(iso, { polar: 'night', durTxt: _bufrDur(0), durShort: _bufrDurShort(0), spanTxt: '', riseTxt: '', setTxt: '' });
+    } else {
+      const r = _bufrLocalParts(ev.riseMs, tz), s = _bufrLocalParts(ev.setMs, tz);
+      const durMin = Math.round((ev.setMs - ev.riseMs) / 60000);
+      byDate.set(iso, {
+        polar: null, durTxt: _bufrDur(durMin), durShort: _bufrDurShort(durMin),
+        riseTxt: _bufrClock(r.min, true), setTxt: _bufrClock(s.min, true),
+        spanTxt: `${_bufrClock(r.min)}\u2013${_bufrClock(s.min)}`
+      });
+      intervals.push([colAt(r.iso, r.min), colAt(s.iso, s.min)]);
+    }
+  }
+  intervals.sort((a, b) => a[0] - b[0]);
+  const isDay = col => intervals.some(([a, b]) => col >= a && col < b);
+  // Night = everything inside [0, totalCols] that is not daylight
+  const nightSegs = totalCols => {
+    const segs = [];
+    let cur = 0;
+    for (const [a, b] of intervals) {
+      if (a > cur) segs.push([cur, Math.min(a, totalCols)]);
+      cur = Math.max(cur, b);
+      if (cur >= totalCols) break;
+    }
+    if (cur < totalCols) segs.push([cur, totalCols]);
+    return segs.filter(s => s[1] > s[0]);
+  };
+  return { byDate, intervals, isDay, nightSegs };
+}
+
 function renderBufrComparison() {
   syncBufrControls();
   const canvas = document.getElementById('bufrComparisonCanvas');
@@ -8427,8 +8520,8 @@ function renderBufrComparison() {
 
   const rowH = 58;
   const evBand = 16;   // headroom at the top of each row for the event-total bracket + label
-  const padTop = 22;
-  const padBot = 18;
+  const padTop = 32;   // date + daylight length
+  const padBot = 30;   // date + sunrise-sunset times
   const rightAxisW = 4;
 
   // Populate sticky left label rail
@@ -8522,7 +8615,7 @@ function renderBufrComparison() {
       const segW = (e - s) * colWTick;
       // Full "20 DEC" when there is room, just the day number on narrow screens, nothing for sliver days
       const lbl = (e - s) < 5 ? '' : segW >= 44 ? `${d} ${mon}` : segW >= 18 ? String(d) : '';
-      dayTicks.push({ x: leftPad + s * colWTick, w: segW, lbl });
+      dayTicks.push({ x: leftPad + s * colWTick, w: segW, lbl, iso });
     };
     let segStart = 0;
     for (let i = 1; i < timesH.length; i++) {
@@ -8537,8 +8630,37 @@ function renderBufrComparison() {
   ctx.textBaseline = 'middle';
   dayTicks.forEach(tk => {
     ctx.fillText(tk.lbl, tk.x + tk.w / 2, 10);
-    ctx.fillText(tk.lbl, tk.x + tk.w / 2, H - 9);
+    ctx.fillText(tk.lbl, tk.x + tk.w / 2, H - padBot + 9);
   });
+
+  // Daylight for each date: sunrise/sunset model (a failure here must never break the chart)
+  const sunModel = (() => { try { return _bufrSunModel(timesH); } catch (e) { console.warn('[BUFR] daylight unavailable', e); return null; } })();
+  if (sunModel) {
+    // Day length under the date at the top; sunrise-sunset clock times under the date at the bottom (as width allows)
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 8.5px "JetBrains Mono", monospace';
+    dayTicks.forEach(tk => {
+      const s = sunModel.byDate.get(tk.iso);
+      if (!s || !tk.lbl || tk.w < 22) return;
+      const cx = tk.x + tk.w / 2;
+      if (tk.w >= 40) {
+        const tw = ctx.measureText(s.durTxt).width, x0 = cx - (tw + 8) / 2;
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(x0 + 2.5, 23, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#b45309'; ctx.textAlign = 'left';
+        ctx.fillText(s.durTxt, x0 + 8, 23);
+      } else {
+        ctx.fillStyle = '#b45309'; ctx.textAlign = 'center';
+        ctx.fillText(s.durShort, cx, 23);
+      }
+      if (tk.w >= 66 && s.spanTxt) {
+        ctx.fillStyle = '#b45309'; ctx.textAlign = 'center';
+        ctx.fillText(s.spanTxt, cx, H - 8);
+      }
+    });
+    ctx.restore();
+  }
 
   // Diagonal hatch pattern for NO DATA regions
   const hatchCanvas = document.createElement('canvas');
@@ -8557,6 +8679,13 @@ function renderBufrComparison() {
   mctx.strokeStyle = 'rgba(255,255,255,0.65)'; mctx.lineWidth = 1.3;
   mctx.beginPath(); mctx.moveTo(-1, 7); mctx.lineTo(7, -1); mctx.stroke();
   const mixPat = ctx.createPattern(mixCanvas, 'repeat');
+
+  // Night shading (sunset -> sunrise) behind every row; daylight stays clear
+  if (sunModel) {
+    const nCols = Math.max(1, hoursCount), colWN = plotW / nCols;
+    ctx.fillStyle = 'rgba(100, 116, 139, 0.11)';
+    sunModel.nightSegs(nCols).forEach(([a, b]) => ctx.fillRect(leftPad + a * colWN, padTop, (b - a) * colWN, rows.length * rowH));
+  }
 
   // Faint alternating day background bands
   dayTicks.forEach((tk, i) => {
@@ -8656,7 +8785,7 @@ function renderBufrComparison() {
   });
 
   // Save geometry for hover tooltip
-  BUFR_STATE.geom = { W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount };
+  BUFR_STATE.geom = { W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount, sun: sunModel };
 
   // Bind hover tooltip clamped to scroll container viewport
   if (!canvas.dataset.bound) {
@@ -8692,8 +8821,11 @@ function renderBufrComparison() {
           const b = colIdx < row.bars.length ? row.bars[colIdx] : null;
           const timeLbl = g.timesH[colIdx] ? formatHourlyLabel(g.timesH[colIdx]) : 'No Data';
           const ev = (row.periods || []).find(pd => colIdx >= pd.start && colIdx <= pd.end);
+          const sd = g.sun && g.timesH[colIdx] ? g.sun.byDate.get(g.timesH[colIdx].slice(0, 10)) : null;
+          const sunLine = sd ? `<div class="text-amber-700 mb-1">${g.sun.isDay(colIdx + 0.5) ? 'Daylight hour' : 'Night hour'} · day length <b>${sd.durTxt}</b><br>${sd.polar === 'day' ? 'Sun up all day' : sd.polar === 'night' ? 'Sun stays down' : `Sunrise ${sd.riseTxt} · Sunset ${sd.setTxt}`}</div>` : '';
           tip.innerHTML = `<div class="font-bold text-slate-900 border-b border-slate-200 pb-1 mb-1">${escapeHtml(row.title)}</div>
             <div class="text-slate-600 mb-1">${timeLbl}</div>
+            ${sunLine}
             ${b === null ? '<div class="text-slate-500 font-semibold">NO DATA (beyond horizon / missing)</div>' :
               `<div>Rate: <b>${b.val.toFixed(2)}"/h</b></div>
                <div class="text-slate-600 mt-0.5">Phase: <b style="color:${b.phase ? b.color : '#64748b'}">${b.phase ? b.phase.toUpperCase() : 'DRY'}</b></div>
@@ -8707,7 +8839,7 @@ function renderBufrComparison() {
         if (left + tipW + 8 > visRight) left = Math.max(visLeft + 8, cssX - tipW - 14);
         left = Math.max(visLeft + 6, Math.min(left, visRight - tipW - 6));
         tip.style.left = `${left}px`;
-        tip.style.top = `${Math.max(4, Math.min(g.H - 96, cssY - 20))}px`;
+        tip.style.top = `${Math.max(4, Math.min(g.H - 116, cssY - 20))}px`;
       });
     };
     const hideTip = () => {
