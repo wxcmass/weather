@@ -44,17 +44,14 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-toggle i{width:8px;height:8px;border-radius:50%;background:#0284c7}
 .ssn-toggle.off{background:#f8fafc;color:#64748b;border-color:#cbd5e1;box-shadow:none}
 .ssn-toggle.off i{background:#94a3b8;box-shadow:none}
-.ssn-split{display:grid;grid-template-columns:minmax(0,308px) minmax(0,1fr);gap:18px;align-items:start}
-@media(max-width:960px){.ssn-split{grid-template-columns:minmax(0,1fr)}}
-.ssn-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-@media(max-width:1160px){.ssn-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){}
+@media(max-width:1160px){}
 .ssn-kpi{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff}
 .ssn-kpi:hover{border-color:#cbd5e1}
 .ssn-kpi-blue{background:#fff;border-color:#bfdbfe}
 .ssn-kpi-sky{background:#fff;border-color:#bae6fd}
 .ssn-kv{font-size:1.125rem;font-weight:700;font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;margin-top:4px;color:#0f172a;letter-spacing:0}
 .ssn-ks{font-size:11px;color:#64748b;margin-top:2px;line-height:1.35}
-.ssn-win-stack{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .ssn-win{border:1px solid #e2e8f0;border-left:4px solid #2563eb;border-radius:8px;padding:11px 12px;background:#fff;transition:border-color .15s,box-shadow .15s}
 .ssn-win:hover{border-color:#cbd5e1}
 .ssn-win-warm{border-left-color:#d97706}
@@ -66,7 +63,6 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-swarm,.ssn-traj,.ssn-strip{border:1px solid #e2e8f0;border-radius:8px;background:#fff}
 .ssn-swarm{padding:10px 10px 0;margin-top:10px;overflow:hidden;background:#fff}
 .ssn-note{border-top:1px solid #e2e8f0;margin:0 -10px;padding:8px 12px;font-size:11.5px;color:#475569;text-align:center;background:#f8fafc}
-.ssn-traj{padding:11px 14px;margin-top:10px;background:#f8fafc;border-color:#e2e8f0}
 .ssn-bars{display:grid;gap:6px;align-items:end;margin-top:8px;min-height:68px}
 .ssn-bcol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}
 .ssn-bar{width:70%;max-width:36px;border-radius:5px 5px 1px 1px;transition:height .25s ease,transform .15s ease}
@@ -84,9 +80,6 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-dia{display:inline-block;width:8px;height:8px;transform:rotate(45deg);margin-right:5px;vertical-align:0}
 .ssn-dot{cursor:pointer;transition:r .12s ease,fill-opacity .12s ease,stroke-width .12s ease}
 .ssn-dot:hover{stroke:#0f172a;stroke-width:2}
-.ssn-left{display:flex;flex-direction:column;gap:10px;min-width:0}
-.ssn-side-card{border:1px solid #e2e8f0;border-radius:8px;padding:11px 13px;background:#fff}
-.ssn-side-card h3{font-size:10.5px;font-weight:600;letter-spacing:0;text-transform:none;color:#475569;display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
 .ssn-sys-row{display:flex;flex-direction:column;gap:3px;padding:6px 0;border-top:1px solid #f1f5f9}
 .ssn-sys-row:first-of-type{border-top:none;padding-top:0}
 .ssn-sys-row:last-of-type{padding-bottom:0}
@@ -114,7 +107,7 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-plotwrap{border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff}
 .ssn-plot{position:relative;height:290px;border-left:1px solid #64748b;border-bottom:1px solid #64748b;margin:16px 14px 0 64px}
 .ssn-ytick{position:absolute;left:0;right:0;border-top:1px dashed #e2e8f0}
-.ssn-ytick span{position:absolute;left:-46px;transform:translateY(-50%);font:600 10.5px 'JetBrains Mono',monospace;color:#475569;width:40px;text-align:right;font-variant-numeric:tabular-nums}
+.ssn-ytick span{position:absolute;top:0;left:-46px;transform:translateY(-50%);font:600 10.5px 'JetBrains Mono',monospace;color:#475569;width:40px;text-align:right;font-variant-numeric:tabular-nums}
 .ssn-thr{position:absolute;left:0;right:0;border-top:1.5px dashed #6366f1;z-index:2}
 .ssn-thr span{position:absolute;left:6px;top:-11px;font:700 10px 'JetBrains Mono',monospace;color:#4338ca;background:rgba(238,242,255,.95);border:1px solid #c7d2fe;border-radius:9999px;padding:1px 6px}
 .ssn-days{position:absolute;inset:0;display:grid;z-index:3}
@@ -124,7 +117,7 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-day:hover,.ssn-lock{background:rgba(147,197,253,.20)!important}
 .ssn-whisk{position:absolute;left:50%;width:1.5px;margin-left:-.75px;background:#475569;opacity:.75;border-radius:1px}
 .ssn-wcap{position:absolute;left:50%;width:min(18px,28%);transform:translateX(-50%);border-top:1.5px solid #475569;opacity:.85}
-.ssn-box{position:absolute;left:50%;width:min(44px,58%);transform:translateX(-50%);background:linear-gradient(180deg,rgba(96,165,250,.55),rgba(147,197,253,.42));border:1.25px solid #2563eb;border-radius:3px}
+.ssn-box{position:absolute;left:50%;width:min(44px,58%);transform:translateX(-50%);background:rgba(96,165,250,.48);border:1.25px solid #2563eb;border-radius:3px}
 .ssn-med{position:absolute;left:50%;width:min(44px,58%);transform:translateX(-50%);border-top:2px solid #0f172a}
 .ssn-mean{position:absolute;left:50%;width:8px;height:8px;margin-left:-4px;background:#fff;border:1.75px solid #0f172a;transform:rotate(45deg);z-index:2}
 .ssn-ddot{position:absolute;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;border:1.75px solid #fff;box-shadow:0 1px 3px rgba(15,23,42,.3);z-index:3}
@@ -192,7 +185,8 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-mrow span:first-child{display:inline-flex;align-items:center;gap:6px}
 #ssn-daily .ssn-det em{font:600 11px Inter,sans-serif;color:#64748b;font-style:normal}
 #ssn-daily .ssn-det span{display:inline-flex;align-items:center;gap:5px}
-#ssn-daily .ssn-inner{min-width:0}
+#ssn-daily .ssn-inner{min-width:680px}
+#ssn-daily .ssn-scroll{max-height:none}
 #ssn-daily .ssn-head{padding-bottom:8px;margin-bottom:10px}
 #ssn-daily .ssn-d-tiles{gap:8px;margin-bottom:10px}
 #ssn-daily .ssn-tile{padding:6px 10px}
@@ -212,7 +206,8 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-det small{font-weight:500;color:#64748b}
 #ssn-daily .ssn-h2{font-size:1rem;letter-spacing:normal;color:#0f172a}
 @media(min-width:640px){#ssn-daily .ssn-h2{font-size:1.125rem}}
-#ssn-daily .ssn-chip{font-size:11px;font-weight:400;padding:2px 8px;border-radius:4px;background:#f1f5f9;color:#334155;border-color:#e2e8f0}
+#ssn-daily .ssn-chip{font-size:11px;font-weight:400;padding:2px 8px;border-radius:4px}
+#ssn-daily .ssn-chip:not([class*="ssn-chip-"]){background:#f1f5f9;color:#334155;border-color:#e2e8f0}
 #ssn-daily .ssn-key{font-weight:500;max-width:none;justify-content:flex-start;gap:6px 14px;margin-top:2px;font-size:12px;color:#334155}
 #ssn-daily .ssn-key-grp{font-weight:700;color:#0f172a}
 #ssn-daily .ssn-key-iqr{width:12px;height:14px;border-radius:0;background:#cbd5e1;border:1px solid #0f172a}
@@ -221,7 +216,7 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-dia{transform:none;border-radius:0}
 #ssn-daily .ssn-tile span{font-size:11px;font-weight:600;color:#475569}
 #ssn-daily .ssn-plotwrap{border-radius:8px;box-shadow:none}
-#ssn-daily .ssn-plot{border-left:1px solid #94a3b8;border-bottom:1px solid #94a3b8;border-top:1px solid #e2e8f0;height:200px;margin:8px 0 6px 64px;background:#fff}
+#ssn-daily .ssn-plot{border-left:1px solid #94a3b8;border-bottom:1px solid #94a3b8;border-top:1px solid #e2e8f0;height:200px;margin:8px 0 10px 64px;background:#fff}
 #ssn-daily .ssn-thr{border-top:1px dashed #1e293b}
 #ssn-daily .ssn-iqr{position:absolute;left:50%;transform:translateX(-50%);z-index:3;min-height:5px;border-radius:0;background:#cbd5e1;border:1px solid #0f172a;box-shadow:none}
 #ssn-daily .ssn-medl{position:absolute;left:50%;width:14px;transform:translateX(-50%);z-index:4;height:2px;border-radius:0;background:#0f172a;box-shadow:none}
@@ -260,7 +255,7 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-hr b{text-align:right}
 #ssn-daily .ssn-hr small{color:#64748b;text-align:right}
 .ssn-mx td{text-align:center;padding:10px 4px;border-bottom:1px solid #e2e8f0;border-right:1px solid rgba(255,255,255,.65);font:600 12px 'JetBrains Mono',monospace;cursor:pointer;transition:filter .1s}
-.ssn-mx td:hover{filter:brightness(.95)}
+.ssn-mx td:hover{box-shadow:inset 0 0 0 1.5px #0f172a}
 .ssn-mx td:last-child{border-right:none;border-left:2px solid #94a3b8}
 .ssn-mx tbody tr:last-child td{border-bottom:none}
 .ssn-mx td.ssn-rl{text-align:left;padding-left:12px;background:#fff;color:#0f172a;cursor:default;border-right:1px solid #cbd5e1;white-space:nowrap}
@@ -273,24 +268,9 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .ssn-sel-in{margin-left:6px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font-size:12px;background:#fff;color:#0f172a;font-weight:500}
 .ssn-lg{padding:2px 8px;border-radius:4px;font:600 10.5px 'JetBrains Mono',monospace;border:1px solid rgba(15,23,42,.1)}
 .ssn-scroll{border:1px solid #e2e8f0;border-radius:8px;background:#fff}
-.ssn-ht{border-collapse:separate;border-spacing:0;width:100%;min-width:760px;font-size:12px;font-variant-numeric:tabular-nums}
-.ssn-ht thead th{position:sticky;top:0;z-index:3;background:#f8fafc;font-size:10.5px;font-weight:700;color:#334155;padding:8px 4px;text-align:center;border-bottom:1px solid #cbd5e1}
-.ssn-ht thead th span{font-weight:500;color:#64748b;font-size:10px}
-.ssn-ht thead th.text-left{text-align:left;padding-left:12px;left:0;z-index:4;box-shadow:2px 0 6px -2px rgba(15,23,42,.08)}
-.ssn-ht thead th.ssn-htot{border-left:2px solid #94a3b8;background:#f1f5f9}
-.ssn-ht td{border-bottom:1px solid rgba(255,255,255,.85);text-align:center;font:500 11.5px 'JetBrains Mono',monospace}
-.ssn-ht td.ssn-htot{border-left:2px solid #94a3b8}
-.ssn-dc td{padding:3.5px 4px}
-.ssn-de td{padding:9px 4px;font-size:12.5px}
-.ssn-ht td.ssn-ml2{text-align:left;padding-left:12px;padding-right:10px;font:600 12px Inter,sans-serif;background:#fff;color:#0f172a;position:sticky;left:0;z-index:2;white-space:nowrap;box-shadow:2px 0 6px -2px rgba(15,23,42,.08)}
 .ssn-ml2 i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
 .ssn-detrow td.ssn-ml2{background:#f8fafc;font-weight:700}
 .ssn-detrow-last td{border-bottom:2px solid #94a3b8!important}
-.ssn-ht tbody tr[data-mid]{cursor:pointer}
-.ssn-ht tbody tr[data-mid]:hover td{filter:brightness(.96)}
-.ssn-ht tbody tr[data-mid]:hover td.ssn-ml2{background:#eff6ff}
-.ssn-foc td.ssn-ml2{background:#dbeafe!important;box-shadow:inset 3px 0 0 #2563eb,2px 0 6px -2px rgba(15,23,42,.12)}
-.ssn-foc td{filter:saturate(1.22);outline:1px solid rgba(37,99,235,.22)}
 /* ===== Storm Outlook (2 storm windows + tail radar) ===== */
 .stm-lead{display:flex;align-items:flex-start;gap:11px;border:1px solid #e2e8f0;border-left:3px solid #0284c7;border-radius:10px;background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);padding:11px 14px;font-size:13px;line-height:1.5;color:#334155}
 .ol-radar{min-width:0}
@@ -391,7 +371,7 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #wg-canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
 .wg-tip{position:absolute;top:12px;pointer-events:none;z-index:10;background:rgba(255,255,255,.97);backdrop-filter:blur(8px);color:#0f172a;border:1px solid #cbd5e1;border-radius:10px;padding:9px 12px;font:500 11px/1.42 'JetBrains Mono',ui-monospace,monospace;box-shadow:0 12px 26px -8px rgba(15,23,42,.22);min-width:190px;max-width:calc(100% - 16px)}
 .wg-rail-wrap{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding-top:8px}
-.wg-rail{display:flex;align-items:stretch;gap:0;width:100%;min-width:0;overflow:hidden;padding:2px 15px 2px 47px;box-sizing:border-box}
+.wg-rail{display:flex;align-items:stretch;gap:0;width:100%;min-width:0;overflow:hidden;padding:5px 15px 5px 47px;box-sizing:border-box}
 .wg-pill{flex:1 1 0;min-width:0;height:14px;padding:0;border-radius:0;border:1px solid #e2e8f0;border-right:0;background:#f1f5f9;cursor:pointer;box-sizing:border-box;transition:background-color .1s,border-color .1s,transform .08s,opacity .15s}
 .wg-pill:last-child{border-right:1px solid #e2e8f0}
 .wg-pill:hover{border-color:#475569;transform:scaleY(1.25)}
@@ -423,8 +403,6 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .pens-chip-toggle.on i{background:#0284c7}
 .pens-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 4px}
 @media(max-width:900px){.pens-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.pens-stat{border:1px solid #e2e8f0;border-left:3px solid #94a3b8;border-radius:8px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:2px;min-width:0}
-.pens-stat:hover{border-color:#cbd5e1}
 .pens-stat-rain{background:#fff;border-color:#bbf7d0;border-left-color:#16a34a}
 .pens-stat-snow{background:#fff;border-color:#bfdbfe;border-left-color:#2563eb}
 .pens-stat-liq{background:#fff;border-color:#99f6e4;border-left-color:#0d9488}
@@ -486,6 +464,23 @@ section{max-width:100%!important}
 :where(a,button,input,select,summary,[tabindex]):focus-visible{outline:2px solid #0284c7;outline-offset:2px}
 :where(button,[data-act]){touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{transition-duration:.01ms!important}}
+/* Flat-design overrides */
+.shadow-sm,.shadow,.shadow-md,.shadow-lg,.shadow-xl,.shadow-2xl{--tw-shadow:0 0 #0000!important;--tw-shadow-colored:0 0 #0000!important}
+.ol-card,.bufr-card,.wg-card,.pens-card,#cache-popover,.wg-tip,.ssn-mx td.ssn-sel{box-shadow:none!important}
+[class*="backdrop-blur"],.wg-tip,#pens-tooltip,#bufr-tooltip{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.wg-tip,#pens-tooltip,#bufr-tooltip{background:#fff!important}
+.stm-lead,.ol-card-empty{background:#f8fafc!important}
+.ol-card-empty{border:1px dashed #cbd5e1!important}
+.ol-card.is-snow::before{background:#2563eb!important}
+.ol-card.is-rain::before{background:#059669!important}
+.ol-card.is-mix::before{background:#db2777!important}
+.ol-card,.bufr-card,.wg-card,.pens-card,section.rounded-2xl{border-radius:6px!important}
+#fresh-badge:hover,.wg-pill:hover,.wg-pill.active,.ssn-bcol:hover .ssn-bar{transform:none!important}
+.ssn-bcol:hover .ssn-bar{outline:1px solid #0f172a}
+.ssn-bar-peak{box-shadow:none;outline:2px solid #0369a1}
+.wg-pill.is-pinned{box-shadow:none;outline:2px solid #0284c7;z-index:1}
+html::-webkit-scrollbar,body::-webkit-scrollbar{width:8px;height:8px}
+html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb{border:0;border-radius:0}
 </style>
 <!-- wx-shared.js omitted for standalone mode; native IndexedDB fallback is active -->
 </head>
@@ -522,7 +517,7 @@ section{max-width:100%!important}
 <span id="fresh-badge-count" class="hidden px-1.5 py-px rounded-full bg-amber-500 text-white text-[9.5px] font-bold leading-none"></span>
 <span id="fresh-badge-caret" class="text-[9px] text-slate-400 leading-none">▾</span>
 </button>
-<div id="cache-popover" role="dialog" aria-label="Cache and Model Updates" class="hidden fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto mt-2 w-auto sm:w-[432px] max-w-[calc(100vw-1rem)] rounded-2xl bg-white border border-slate-200 z-50 overflow-visible text-xs"></div>
+<div id="cache-popover" role="dialog" aria-label="Cache and Model Updates" class="hidden fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto mt-2 w-auto sm:w-[432px] max-w-[calc(100vw-1rem)] rounded-2xl bg-white border border-slate-200 z-50 flex flex-col overflow-hidden max-h-[80vh] top-16 sm:top-full text-xs"></div>
 </div>
 </div>
 <p id="header-subtitle" class="hidden sm:block text-xs text-slate-600 mt-0.5 truncate"><span id="header-coords-label">42.4168° N, 71.6828° W</span></p>
@@ -541,7 +536,7 @@ section{max-width:100%!important}
 </button>
 </div>
 </div>
-<div id="model-runs" class="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pt-1.5 border-t border-slate-100 text-[10.5px] font-mono text-slate-600 whitespace-nowrap overflow-x-auto wx-scroll"><span class="text-slate-400">Loading model runs…</span></div>
+<div id="model-runs" class="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pt-1.5 border-t border-slate-100 text-[10.5px] font-mono text-slate-600 whitespace-nowrap"><span class="text-slate-400">Loading model runs…</span></div>
 </div>
 </header>
 
@@ -662,8 +657,8 @@ section{max-width:100%!important}
 </div>
 <p id="ens-meteogram-subtitle" class="text-xs text-slate-600 mt-0.5">15-day Ensemble Probability Meteogram · Clinton, MA</p>
 </div>
-<div class="flex flex-col items-start xl:items-end gap-2">
-<div class="inline-flex flex-nowrap shrink-0 rounded-lg bg-slate-100 p-1 border border-slate-200" role="group" aria-label="Ensemble Model Source">
+<div class="flex flex-col items-start xl:items-end gap-2 min-w-0 max-w-full">
+<div class="inline-flex flex-nowrap max-w-full overflow-x-auto wx-scroll rounded-lg bg-slate-100 p-1 border border-slate-200" role="group" aria-label="Ensemble Model Source">
 <button id="btn-ens-blended" type="button" onclick="setEnsembleModel('blended')" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 bg-slate-900 text-white">Blended (197)</button>
 <button id="btn-ens-ecmwf" type="button" onclick="setEnsembleModel('ecmwf_eps')" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900">EPS (51)</button>
 <button id="btn-ens-aifs" type="button" onclick="setEnsembleModel('aifs_ens')" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900">AIFS (51)</button>
@@ -784,10 +779,10 @@ section{max-width:100%!important}
 </div>
 </div>
 <div class="relative mt-2 flex border border-slate-200 rounded-lg bg-white">
-<div id="bufr-label-rail" class="shrink-0 w-[168px] sm:w-[196px] rounded-l-lg bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
-<div id="bufr-scroll-wrap" class="relative flex-1 min-w-0">
-<div id="bufr-tooltip" class="hidden pointer-events-none absolute z-20 w-64 rounded-lg bg-white/95 backdrop-blur-sm text-slate-900 border border-slate-300 p-2.5 shadow-xl text-xs font-mono"></div>
-<div class="w-full">
+<div id="bufr-label-rail" class="shrink-0 w-[144px] sm:w-[196px] rounded-l-lg bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
+<div id="bufr-scroll-wrap" class="relative flex-1 min-w-0 overflow-x-auto wx-scroll">
+<div id="bufr-tooltip" style="max-width:calc(100% - 12px)" class="hidden pointer-events-none absolute z-20 w-64 rounded-lg bg-white/95 backdrop-blur-sm text-slate-900 border border-slate-300 p-2.5 shadow-xl text-xs font-mono"></div>
+<div class="w-full min-w-[520px]">
 <canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison with total liquid-equivalent precipitation marked above each main multi-hour precipitation event; night hours are shaded and the daylight length is shown for each date"></canvas>
 </div>
 </div>
@@ -814,7 +809,7 @@ section{max-width:100%!important}
 <div class="min-w-0">
 <div class="flex flex-wrap items-center gap-2">
 <h2 class="text-base sm:text-lg font-bold text-slate-900">Consensus Models | Wind &amp; Gust Radar (&gt;25) [mph]</h2>
-<span id="wg-summary-note" class="wg-status-pill font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Threshold Radar</span>
+<span id="wg-summary-note" class="wg-status-pill shrink-0 whitespace-nowrap">Threshold Radar</span>
 </div>
 <p id="wg-subtitle" class="text-xs text-slate-600 mt-0.5">Consensus hourly sustained wind, gusts, model spread &amp; exceedance alerts · 25 / 40 / 58 mph refs</p>
 </div>
@@ -2943,12 +2938,12 @@ function renderRunShiftCard() {
     <defs>
       <linearGradient id="tr-bg" x1="0" y1="1" x2="1" y2="0">
         <stop offset="0%" stop-color="#f8fafc"/>
-        <stop offset="55%" stop-color="#f0f9ff"/>
-        <stop offset="100%" stop-color="#fff1f2"/>
+        <stop offset="55%" stop-color="#f8fafc"/>
+        <stop offset="100%" stop-color="#f8fafc"/>
       </linearGradient>
       <linearGradient id="tr-sweep" x1="0" y1="1" x2="1" y2="0">
-        <stop offset="0%" stop-color="#0284c7" stop-opacity="0.16"/>
-        <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#0284c7" stop-opacity="0.08"/>
+        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.08"/>
       </linearGradient>
       <clipPath id="tr-clip"><rect x="${rL}" y="${rT}" width="${rpW}" height="${rpH}" rx="4"/></clipPath>
     </defs>
@@ -4437,7 +4432,7 @@ hasR ? `Rain avg ${formatRainIn(r).toFixed(2)} in (${rainPct}% ≥0.1")` : null,
 hasS ? `Snow avg ${formatSnowIn(sn, 'inch').toFixed(1)} in (${snowPct}% ≥0.1", IQR ${formatSnowIn(d.snow.p25, 'inch')}–${formatSnowIn(d.snow.p75, 'inch')} in)` : null
 ].filter(Boolean).join(' · ');
 
-return `<div class="rounded-lg border ${bd} px-1 py-1.5 text-center flex flex-col justify-between transition-transform hover:-translate-y-0.5" title="${escapeHtml(tipParts)}">
+return `<div class="rounded-lg border ${bd} px-1 py-1.5 text-center flex flex-col justify-between transition-colors hover:border-slate-500" title="${escapeHtml(tipParts)}">
 <div>
 <div class="text-[10px] font-bold text-slate-700 leading-none">${i === 0 ? 'Today' : formatWeekdayShort(d.date)}</div>
 <div class="text-[13px] leading-none my-1">${ic}</div>
@@ -4560,10 +4555,7 @@ ctx.stroke();
 const yTop = Math.min(yFn(s.p75), yFn(s.p25) - 3);
 const yBot = yFn(s.p25);
 const h0 = Math.max(3, yBot - yTop);
-const grad = ctx.createLinearGradient(0, yTop, 0, yTop + h0);
-grad.addColorStop(0, `rgba(${rgb},0.36)`);
-grad.addColorStop(1, `rgba(${rgb},0.18)`);
-ctx.fillStyle = grad;
+ctx.fillStyle = `rgba(${rgb},0.27)`;
 ctx.strokeStyle = '#0f172a';
 ctx.lineWidth = 1.15;
 ctx.beginPath();
@@ -4605,8 +4597,6 @@ active.forEach((d, idx) => {
 const offset = active.length === 1 ? 0 : (idx - (active.length - 1) / 2) * spread;
 const py = yFn(d.v[i]);
 ctx.save();
-ctx.shadowColor = 'rgba(15,23,42,0.22)';
-ctx.shadowBlur = 3;
 ctx.shadowOffsetY = 1;
 ctx.fillStyle = d.col;
 ctx.strokeStyle = '#ffffff';
@@ -4761,7 +4751,7 @@ x.setTransform(dpr, 0, 0, dpr, 0, 0);
 x.fillStyle = '#ffffff';
 x.fillRect(0, 0, W, H);
 
-const m = { t: 14, r: 14, b: 8, l: W < 520 ? 44 : 56 };
+const m = { t: 14, r: 14, b: 8, l: W < 520 ? 52 : 56 };
 const pw = W - m.l - m.r, ph = H - m.t - m.b, cw = pw / n;
 const fixedAxisMax = (peak, def) => { if (peak * 1.08 <= def) return def; const step = peak > 6 ? 2 : 1; return Math.ceil(peak * 1.12 / step) * step; };
 const axisTickStep = mx => mx > 6 ? 2 : 1;
@@ -4929,7 +4919,7 @@ const fr = (s, t) => s.v.length ? s.v.filter(v => v >= t).length / s.v.length : 
 const row = (lab, f, extraCls = '') => `<div class="relative border-b border-slate-200 last:border-b-0 ${extraCls}" style="padding-left:${m.l}px;padding-right:${m.r}px"><span style="width:${m.l}px" class="absolute left-0 inset-y-0 flex items-center justify-end pr-2 text-[9px] font-bold text-slate-500 whitespace-nowrap">${lab}</span><div class="grid border-x border-slate-200" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${Array.from({ length: n }, (_, i) => f(i)).join('')}</div></div>`;
 const cell = (i, rgb, a, txt, bold = false) => {
   const darkText = a < 0.58;
-  return `<div data-pday-idx="${i}" class="pens-strip-col text-center py-1.5 font-mono ${bold ? 'font-bold' : 'font-medium'} text-[10px] sm:text-[11px] border-r last:border-r-0 border-slate-200/80 cursor-pointer ${STATE.precipHoverIdx === i ? 'ring-2 ring-inset ring-sky-600' : ''}" style="background:rgba(${rgb},${a.toFixed(2)});color:${darkText ? '#0f172a' : '#ffffff'}">${txt}</div>`;
+  return `<div data-pday-idx="${i}" data-role="val" class="pens-strip-col text-center py-1.5 font-mono ${bold ? 'font-bold' : 'font-medium'} text-[10px] sm:text-[11px] border-r last:border-r-0 border-slate-200/80 cursor-pointer ${STATE.precipHoverIdx === i ? 'ring-2 ring-inset ring-sky-600' : ''}" style="background:rgba(${rgb},${a.toFixed(2)});color:${darkText ? '#0f172a' : '#ffffff'}">${txt}</div>`;
 };
 const rThr = cum ? 0.5 : 0.1;
 const sThr = cum ? 3 : 1;
@@ -5005,7 +4995,7 @@ if (rebuildStrip) {
 const th = mode === 'snow' ? (cum ? [1, 3] : [0.25, 1]) : (cum ? [0.5, 1] : [0.1, 0.5]);
 const fr = (s, t) => s.v.length ? s.v.filter(v => v >= t).length / s.v.length : 0;
 const row = (lab, f) => `<div class="relative border-b border-slate-200 last:border-b-0" style="padding-left:${m.l}px;padding-right:${m.r}px"><span style="width:${m.l}px" class="absolute left-0 inset-y-0 flex items-center justify-end pr-2 text-[9px] font-bold text-slate-500 whitespace-nowrap">${lab}</span><div class="grid border-x border-slate-200" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${st.map(f).join('')}</div></div>`;
-const cell = (i, a, txt, bold = false) => `<div data-pday-idx="${i}" class="pens-strip-col text-center py-1.5 font-mono ${bold ? 'font-bold' : 'font-medium'} text-[10px] sm:text-[11px] border-r last:border-r-0 border-slate-200/80 cursor-pointer ${STATE.precipHoverIdx === i ? 'ring-2 ring-inset ring-sky-600' : ''}" style="background:rgba(${rgb},${a.toFixed(2)});color:${a < 0.58 ? '#0f172a' : '#ffffff'}">${txt}</div>`;
+const cell = (i, a, txt, bold = false) => `<div data-pday-idx="${i}" data-role="val" class="pens-strip-col text-center py-1.5 font-mono ${bold ? 'font-bold' : 'font-medium'} text-[10px] sm:text-[11px] border-r last:border-r-0 border-slate-200/80 cursor-pointer ${STATE.precipHoverIdx === i ? 'ring-2 ring-inset ring-sky-600' : ''}" style="background:rgba(${rgb},${a.toFixed(2)});color:${a < 0.58 ? '#0f172a' : '#ffffff'}">${txt}</div>`;
 const _pensStripS = document.getElementById('pens-strip'); if (_pensStripS) _pensStripS.innerHTML =
 row('', (s, i) => `<div data-pday-idx="${i}" class="pens-strip-col text-center py-1.5 border-r last:border-r-0 border-slate-200 cursor-pointer ${STATE.precipHoverIdx === i ? 'bg-sky-100' : (i % 2 === 1 ? 'bg-slate-50' : 'bg-white')}"><span class="block text-[10px] font-bold text-slate-900 leading-tight">${formatShortMonthDay(days[i].date)}</span><span class="block text-[9.5px] font-medium text-slate-500 leading-tight">${formatWeekdayShort(days[i].date)}</span></div>`) +
 row('Mean', (s, i) => cell(i, s.mean < 0.005 ? 0.02 : Math.min(0.75, 0.07 + s.mean / yMax * 1.1), s.mean.toFixed(dec), s.mean >= (mode === 'snow' ? 0.5 : 0.1))) +
@@ -5050,7 +5040,7 @@ const strip = document.getElementById('pens-strip');
 if (strip) {
 strip.querySelectorAll('.pens-strip-col').forEach(el => {
 const i = Number(el.getAttribute('data-pday-idx'));
-if (el.classList.contains('font-mono')) {
+if (el.dataset.role === 'val') {
 el.classList.toggle('ring-2', i === idx);
 el.classList.toggle('ring-inset', i === idx);
 el.classList.toggle('ring-sky-600', i === idx);
@@ -5131,7 +5121,7 @@ if (strip) {
 strip.querySelectorAll('.pens-strip-col').forEach(el => {
 const i = Number(el.getAttribute('data-pday-idx'));
 el.classList.remove('ring-2', 'ring-inset', 'ring-sky-600', 'bg-sky-100');
-if (!el.classList.contains('font-mono')) {
+if (!el.dataset.role === 'val') {
 el.classList.toggle('bg-white', i % 2 === 0);
 el.classList.toggle('bg-slate-50', i % 2 === 1);
 }
@@ -5612,7 +5602,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
   const iqrW = Math.max(2, X(q75) - X(q25));
 
   return { q10, q25, q75, med, mean: mu, q90, min: pMin, max: pMax, svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ensemble member snowfall totals">
-<defs><linearGradient id="ssnIqrG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#93c5fd" stop-opacity=".35"/><stop offset="100%" stop-color="#dbeafe" stop-opacity=".22"/></linearGradient></defs>
+<defs><linearGradient id="ssnIqrG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#bfdbfe" stop-opacity=".3"/><stop offset="100%" stop-color="#bfdbfe" stop-opacity=".3"/></linearGradient></defs>
 ${tailSvg}${bandSvg}
 <line x1="${X(q10)}" x2="${X(q90)}" y1="${cy}" y2="${cy}" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3"/>
 <rect x="${X(q25)}" y="${top}" width="${iqrW}" height="${ph}" rx="3" fill="url(#ssnIqrG)" stroke="#60a5fa" stroke-width="1.1"/>
@@ -6423,6 +6413,7 @@ const CacheHub = (() => {
 
     const filterChip = (id, label, count = null) => `<button type="button" onclick="CacheHub.setFilter('${id}')" class="cm-filter-btn ${filterMode === id ? 'is-on' : ''}">${label}${count != null && count > 0 ? ` <span class="font-mono opacity-80">${count}</span>` : ''}</button>`;
 
+    const listTop = pop.querySelector('.wx-scroll')?.scrollTop || 0;
     pop.innerHTML = `
       <div class="px-3.5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2.5">
         <div class="min-w-0">
@@ -6447,7 +6438,7 @@ const CacheHub = (() => {
         </div>
         <span class="text-[10px] font-mono text-slate-400 shrink-0">${currentCount}/${feeds.length} ok</span>
       </div>
-      <div class="wx-scroll">
+      <div class="wx-scroll flex-1 min-h-0 overflow-y-auto">
         ${listHtml}
       </div>
       <div class="px-3.5 py-1.5 bg-slate-50/70 border-t border-slate-100 text-[10px] font-mono text-slate-500 flex items-center justify-between gap-2">
@@ -6458,6 +6449,7 @@ const CacheHub = (() => {
         <button type="button" onclick="handleForceRedownloadClick()" class="px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors ${forceArmed ? 'bg-rose-600 text-white border-rose-700 shadow-sm' : 'bg-white hover:bg-rose-50 text-rose-700 border-slate-300'}">${forceArmed ? 'Confirm Re-download?' : 'Force Re-download All'}</button>
         <button type="button" onclick="handleClearClick()" class="px-2.5 py-1 rounded-lg border text-[10.5px] font-medium transition-colors ${clearArmed ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'}">${clearArmed ? 'Confirm Clear?' : 'Clear Cache'}</button>
       </div>`;
+    const list = pop.querySelector('.wx-scroll'); if (list) list.scrollTop = listTop;
   }
 
   function updateBadge(fromTick = false) {
@@ -6744,7 +6736,7 @@ const rect = canvas.parentElement.getBoundingClientRect(), dpr = window.devicePi
 const width = Math.max(320, rect.width), height = Math.max(260, rect.height);
 { const _tw = Math.round(width * dpr), _th = Math.round(height * dpr); if (canvas.width !== _tw || canvas.height !== _th) { canvas.width = _tw; canvas.height = _th; } }
 const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-const margin = { top: 14, right: 14, bottom: 8, left: width < 520 ? 44 : 56 };
+const margin = { top: 14, right: 14, bottom: 8, left: width < 520 ? 52 : 56 };
 const plotW = width - margin.left - margin.right, plotH = height - margin.top - margin.bottom, colW = plotW / count;
 const yToPx = v => margin.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
 STATE.meteogramGeometry = { margin, plotW, plotH, colW, count, days, dets, yMin, yMax };
@@ -6889,7 +6881,7 @@ const buildValRow = (label, key, isMax) => {
 const cells = days.map((d, i) => {
 const val = d[key]?.mean; const txt = val != null ? `${Math.round(val)}°` : '--'; const sel = STATE.hoverDayIdx === i;
 const { bg, fg } = tempToStripColors(val);
-return `<div data-day-idx="${i}" style="background-color:${bg};color:${fg}" class="ens-strip-col text-center py-1.5 font-mono text-[11px] sm:text-xs font-bold border-r last:border-r-0 border-slate-300 cursor-pointer ${sel ? 'ring-2 ring-inset ring-slate-900' : ''}">${txt}</div>`;
+return `<div data-day-idx="${i}" data-role="val" style="background-color:${bg};color:${fg}" class="ens-strip-col text-center py-1.5 font-mono text-[11px] sm:text-xs font-bold border-r last:border-r-0 border-slate-300 cursor-pointer ${sel ? 'ring-2 ring-inset ring-slate-900' : ''}">${txt}</div>`;
 }).join('');
 return `<div class="relative border-t border-slate-400" style="padding-left:${margin.left}px;padding-right:${margin.right}px;"><span style="width:${margin.left}px" class="absolute left-0 inset-y-0 flex items-center justify-end pr-2 text-[9px] font-bold text-slate-600">${label}</span><div class="grid border-x border-slate-400" style="grid-template-columns:repeat(${count},minmax(0,1fr));">${cells}</div></div>`;
 };
@@ -6926,7 +6918,7 @@ if (STATE.hoverDayIdx !== idx) {
   if (strip) {
     strip.querySelectorAll('.ens-strip-col').forEach(el => {
       const i = Number(el.getAttribute('data-day-idx'));
-      if (el.classList.contains('font-mono')) {
+      if (el.dataset.role === 'val') {
         el.classList.toggle('ring-2', i === idx);
         el.classList.toggle('ring-inset', i === idx);
         el.classList.toggle('ring-slate-900', i === idx);
@@ -6964,7 +6956,7 @@ if (STATE.hoverDayIdx !== null) {
     strip.querySelectorAll('.ens-strip-col').forEach(el => {
       const i = Number(el.getAttribute('data-day-idx'));
       el.classList.remove('ring-2', 'ring-inset', 'ring-slate-900', 'bg-sky-100');
-      if (!el.classList.contains('font-mono')) {
+      if (!el.dataset.role === 'val') {
         el.classList.toggle('bg-white', i % 2 === 0);
         el.classList.toggle('bg-slate-50', i % 2 === 1);
       }
@@ -7241,12 +7233,7 @@ function drawWg() {
     const x = L + i * cw + (cw - bw) / 2;
     const yTop = T + ph - bh;
     const isDimmed = WG_ONLY_25 && wg <= 25;
-    const grad = ctx.createLinearGradient(0, yTop, 0, T + ph);
-    if (wg >= 58) { grad.addColorStop(0, 'rgba(225,29,72,0.88)'); grad.addColorStop(1, 'rgba(225,29,72,0.22)'); }
-    else if (wg >= 40) { grad.addColorStop(0, 'rgba(234,88,12,0.84)'); grad.addColorStop(1, 'rgba(234,88,12,0.18)'); }
-    else if (wg > 25) { grad.addColorStop(0, 'rgba(245,158,11,0.78)'); grad.addColorStop(1, 'rgba(245,158,11,0.16)'); }
-    else { grad.addColorStop(0, `rgba(148,163,184,${isDimmed ? 0.16 : 0.42})`); grad.addColorStop(1, `rgba(203,213,225,${isDimmed ? 0.04 : 0.10})`); }
-    ctx.fillStyle = grad;
+    ctx.fillStyle = wg >= 58 ? 'rgba(225,29,72,0.6)' : wg >= 40 ? 'rgba(234,88,12,0.55)' : wg > 25 ? 'rgba(245,158,11,0.5)' : `rgba(148,163,184,${isDimmed ? 0.1 : 0.28})`;
     ctx.beginPath();
     ctx.roundRect(x, yTop, bw, bh, [2.5, 2.5, 0, 0]);
     ctx.fill();
@@ -8513,9 +8500,9 @@ function renderBufrComparison() {
         const d = row.delta;
         if (Math.abs(d) >= 0.01) {
           const pos = d > 0;
-          deltaHtml = `<span class="text-[9px] font-mono font-semibold tabular-nums px-1 py-px rounded border leading-none shrink-0 ${pos ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">${pos ? '+' : ''}${d.toFixed(2)}</span>`;
+          deltaHtml = `<span class="hidden sm:inline text-[9px] font-mono font-semibold tabular-nums px-1 py-px rounded border leading-none shrink-0 ${pos ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">${pos ? '+' : ''}${d.toFixed(2)}</span>`;
         } else {
-          deltaHtml = `<span class="text-[9px] font-mono tabular-nums px-1 py-px rounded border leading-none shrink-0 bg-slate-100 text-slate-500 border-slate-200">±0.00</span>`;
+          deltaHtml = `<span class="hidden sm:inline text-[9px] font-mono tabular-nums px-1 py-px rounded border leading-none shrink-0 bg-slate-100 text-slate-500 border-slate-200">±0.00</span>`;
         }
       }
       const statusHtml = row.status
@@ -8529,7 +8516,7 @@ function renderBufrComparison() {
           <span class="font-mono text-[11px] font-bold tabular-nums text-slate-800 shrink-0">${totStr}</span>
         </div>
         <div class="flex items-center justify-between gap-1.5 text-[9.5px] font-mono tabular-nums leading-none min-w-0">
-          <div class="flex items-center gap-2 min-w-0 truncate">
+          <div class="flex items-center gap-1 sm:gap-2 min-w-0 truncate">
             <span class="text-emerald-700" title="Rain L.E."><span class="text-emerald-500/80">R</span> ${isNoData ? '—' : row.rain.toFixed(2)}</span>
             <span class="text-blue-700" title="Snow L.E."><span class="text-blue-500/80">S</span> ${isNoData ? '—' : row.snow.toFixed(2)}</span>
             <span class="text-pink-700" title="Mix L.E."><span class="text-pink-500/80">M</span> ${isNoData ? '—' : row.mix.toFixed(2)}</span>
@@ -8791,7 +8778,7 @@ function renderBufrComparison() {
                ${ev ? `<div class="text-slate-600 mt-0.5">Event: <b class="text-slate-900">${ev.total.toFixed(2)}"</b> over ${ev.hours}h</div>` : ''}`}`;
         }
         tip.classList.remove('hidden');
-        const tipW = 256;
+        const tipW = tip.offsetWidth || 256;
         const visLeft = sw ? sw.scrollLeft : 0;
         const visRight = sw ? (sw.scrollLeft + sw.clientWidth) : r.width;
         let left = cssX + 14;
