@@ -186,8 +186,7 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-dd-title{display:flex;align-items:center;gap:8px;font-size:13px}
 #ssn-daily .ssn-tag{padding:1px 8px}
 #ssn-daily .ssn-dd-chips{display:flex;flex-wrap:wrap;gap:6px}
-#ssn-daily .ssn-dd-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px}
-@media(max-width:760px){#ssn-daily .ssn-dd-grid{grid-template-columns:minmax(0,1fr)}}
+#ssn-daily .ssn-dd-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.15fr);gap:24px}
 #ssn-daily .ssn-lad b{text-align:right}
 #ssn-daily .ssn-mrow:first-of-type{border-top:none}
 #ssn-daily .ssn-mrow span:first-child{display:inline-flex;align-items:center;gap:6px}
@@ -252,7 +251,9 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-nav button:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8}
 #ssn-daily .ssn-nav button:disabled{opacity:.35;cursor:default}
 #ssn-daily .ssn-nav .ssn-nav-clear{font-family:Inter,sans-serif;font-weight:600;font-size:11px}
-#ssn-daily .ssn-hist{border-top:1px solid #e2e8f0;margin-top:8px;padding-top:6px}
+#ssn-daily .ssn-hist{min-width:0}
+@media(max-width:1100px){#ssn-daily .ssn-dd-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}#ssn-daily .ssn-hist{grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:6px}}
+@media(max-width:760px){#ssn-daily .ssn-dd-grid{grid-template-columns:minmax(0,1fr)}}
 #ssn-daily .ssn-hr{display:grid;grid-template-columns:74px minmax(0,1fr) 30px 38px;gap:8px;align-items:center;font:500 11px 'JetBrains Mono',monospace;margin:2px 0;font-variant-numeric:tabular-nums}
 #ssn-daily .ssn-hbar{display:flex;height:9px;background:#f1f5f9;border-radius:2px;overflow:hidden}
 #ssn-daily .ssn-hbar i{display:block;height:100%}
@@ -5633,7 +5634,7 @@ function ssnDayDetail(i, tag) {
   const hist = `<div class="ssn-hist"><h4>Where the ${N} members land</h4>${hrows.map(r => `<div class="ssn-hr"><span>${r.lb}</span><div class="ssn-hbar">${r.per.filter(p => p.k).map(p => `<i title="${p.s.s}: ${p.k} members" style="width:${(p.k / hmax * 100).toFixed(2)}%;background:${p.s.col}"></i>`).join('')}</div><b>${r.tot}</b><small>${Math.round(r.tot / N * 100)}%</small></div>`).join('')}</div>`;
   const nav = `<span class="ssn-nav"><button type="button" data-act="lockto" data-to="${i - 1}" ${i <= 0 ? 'disabled' : ''} aria-label="Previous day" title="Lock previous day">‹</button><button type="button" data-act="lockto" data-to="${i + 1}" ${i >= days.length - 1 ? 'disabled' : ''} aria-label="Next day" title="Lock next day">›</button>${SSN.lock != null ? '<button type="button" class="ssn-nav-clear" data-act="unlock" title="Unlock (Esc)">Clear</button>' : ''}</span>`;
   return `<div class="ssn-dd-head"><div class="ssn-dd-title"><b>${ssnLong(x.d)}</b><span class="ssn-tag${tag === 'Locked' ? ' lk' : ''}">${tag}</span>${nav}</div><div class="ssn-dd-chips"><span class="ssn-chip ssn-chip-blue">Mean ${ssnF2(x.mean)}"</span><span class="ssn-chip ssn-chip-slate">Median ${ssnF2(x.med)}"</span><span class="ssn-chip ssn-chip-slate">Middle 50% ${ssnF2(x.q25)}–${ssnF2(x.q75)}"</span><span class="ssn-chip ssn-chip-sky">P90 ${ssnF2(x.p90)}" · Max ${ssnF2(x.max)}"</span></div></div>
-<div class="ssn-dd-grid"><div><h4>Chance of at least</h4>${ladder}</div><div><h4>By ensemble</h4>${models}<div class="ssn-det"><em>Deterministic</em>${dets || '<span class="text-slate-400">no runs</span>'}</div></div></div>${hist}`;
+<div class="ssn-dd-grid"><div><h4>Chance of at least</h4>${ladder}</div><div><h4>By ensemble</h4>${models}<div class="ssn-det"><em>Deterministic</em>${dets || '<span class="text-slate-400">no runs</span>'}</div></div>${hist}</div>`;
 }
 
 function ssnPreview(i) {
