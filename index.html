@@ -686,7 +686,7 @@ section{max-width:100%!important}
 <span class="inline-flex items-center gap-1.5 font-medium"><span class="inline-flex flex-col items-center justify-between h-3.5 w-3"><span class="w-2.5 h-[2px] bg-blue-600"></span><span class="w-[2px] h-full bg-blue-600"></span><span class="w-2.5 h-[2px] bg-blue-600"></span></span>10–90%</span>
 <span class="inline-flex items-center gap-1.5 font-medium"><span class="w-4 h-[2px] bg-black relative inline-flex items-center justify-center"><span class="w-2 h-2 border-2 border-black bg-white inline-block"></span></span>Ensemble Mean</span>
 <span class="inline-flex items-center gap-1.5 text-slate-600"><span class="w-4 border-t border-dashed border-slate-800 inline-block"></span>32°F Freezing</span>
-<span class="inline-flex items-center gap-1.5 text-rose-600" title="Average daily high/low for these dates over the last 10 years (Open-Meteo archive / ERA5), smoothed over 7 days"><span class="w-4 border-t-2 border-dashed border-rose-600 inline-block"></span>Historical Avg (10-yr)</span>
+<span class="inline-flex items-center gap-1.5 text-rose-600" title="Average daily high/low for these dates over the last 6 years (Open-Meteo archive / ERA5), smoothed over 7 days"><span class="w-4 border-t-2 border-dashed border-rose-600 inline-block"></span>Historical Avg (10-yr)</span>
 </div>
 <div id="ens-det-legend" class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-700">
 <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 ring-2 ring-white shadow"></span> ECMWF</span>
@@ -698,7 +698,7 @@ section{max-width:100%!important}
 <div class="relative rounded-lg overflow-visible border border-slate-300 bg-white text-slate-900">
 <div class="relative w-full h-[320px] sm:h-[355px]"><canvas id="ensembleMeteogramCanvas" class="w-full h-full block cursor-crosshair" role="img" aria-label="Ensemble Temperature Box-and-Whisker Meteogram"></canvas></div>
 <div id="ensemble-strip-container" class="border-t border-slate-400 bg-white select-none" role="group" aria-label="Daily Ensemble Mean Strip"></div>
-<div id="ens-tooltip" class="hidden pointer-events-none absolute z-20 w-72 rounded-lg bg-white text-slate-900 border border-slate-300 p-3 shadow-lg text-xs"></div>
+<div id="ens-tooltip" style="max-width:calc(100% - 16px)" class="hidden pointer-events-none absolute z-20 w-72 rounded-lg bg-white text-slate-900 border border-slate-300 p-3 shadow-lg text-xs"></div>
 </div>
 </section>
 
@@ -740,7 +740,7 @@ section{max-width:100%!important}
 <div class="pens-frame">
 <div id="pens-canvas-wrap" class="relative w-full h-[370px] sm:h-[400px]"><canvas id="precipEnsCanvas" class="w-full h-full block cursor-crosshair" role="img" aria-label="Ensemble precipitation box-and-whisker chart"></canvas></div>
 <div id="pens-strip" class="border-t border-slate-300 bg-white select-none"></div>
-<div id="pens-tooltip" class="hidden pointer-events-none absolute z-20 w-80 rounded-xl bg-white/95 backdrop-blur-md text-slate-900 border border-slate-200 p-3 shadow-2xl text-xs"></div>
+<div id="pens-tooltip" style="max-width:calc(100% - 16px)" class="hidden pointer-events-none absolute z-20 w-80 rounded-xl bg-white/95 backdrop-blur-md text-slate-900 border border-slate-200 p-3 shadow-2xl text-xs"></div>
 </div>
 <div id="ensemble-model-comparison-card" class="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
 <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
@@ -1688,6 +1688,7 @@ function initLocationSearch() {
       b.classList.toggle('ring-1', active);
       b.classList.toggle('ring-inset', active);
       b.classList.toggle('ring-sky-400', active);
+      if (active) b.scrollIntoView({ block: 'nearest' });
     });
   };
   inp.addEventListener('input', () => {
@@ -1844,7 +1845,14 @@ parts.push(j);
 }
 if (!parts.length) throw new Error('Deterministic forecast unavailable (ECMWF and GFS both failed).');
 const base = parts[0];
-parts.slice(1).forEach(j => ['daily', 'hourly', 'daily_units', 'hourly_units'].forEach(sec => { Object.entries(j[sec]).forEach(([k, v]) => { if (k !== 'time') base[sec][k] = v; }); }));
+parts.slice(1).forEach(j => [['daily', 'daily_units'], ['hourly', 'hourly_units']].forEach(([sec, units]) => {
+  base[sec] ||= {}; base[units] ||= {};
+  Object.assign(base[units], j[units]);
+  const src = j[sec] || {};
+  if (!base[sec].time?.length) { Object.assign(base[sec], src); return; }
+  const at = new Map((src.time || []).map((t, i) => [t, i]));
+  Object.entries(src).forEach(([k, v]) => { if (k !== 'time' && Array.isArray(v)) base[sec][k] = base[sec].time.map(t => at.has(t) ? v[at.get(t)] : null); });
+}));
 return base;
 }
 
@@ -1922,7 +1930,7 @@ const p = new URLSearchParams(window.location.search);
 const loc = p.get('loc');
 const latParam = p.get('lat'), lonParam = p.get('lon'), nameParam = p.get('name') || (latParam && lonParam ? p.get('loc') : null);
 const validTz = z => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return true; } catch (e) { return false; } };
-if (latParam && lonParam && Number.isFinite(Number(latParam)) && Number.isFinite(Number(lonParam)) && Math.abs(Number(latParam)) <= 90 && Math.abs(Number(lonParam)) <= 180) {
+if (latParam?.trim() && lonParam?.trim() && Number.isFinite(Number(latParam)) && Number.isFinite(Number(lonParam)) && Math.abs(Number(latParam)) <= 90 && Math.abs(Number(lonParam)) <= 180) {
 const la = Number(latParam), lo = Number(lonParam);
 STATE.lat = la; STATE.lon = lo;
 STATE.locationName = nameParam || `${la.toFixed(2)}, ${lo.toFixed(2)}`;
@@ -1949,7 +1957,7 @@ const m = p.get('m');
 if (m) { const list = m.split(',').filter(k => ['ecmwf', 'gfs', 'rrfs', 'nbm'].includes(k)); if (list.length) STATE.visibleModels = { ecmwf: list.includes('ecmwf'), gfs: list.includes('gfs'), rrfs: list.includes('rrfs'), nbm: list.includes('nbm') }; }
 if (!latParam && !lonParam && !loc) {
   const savedLoc = WxCache.lsGet(SHARED_LOC_KEY);
-  if (savedLoc && Number.isFinite(Number(savedLoc.lat)) && Number.isFinite(Number(savedLoc.lon)) && savedLoc.name) {
+  if (savedLoc && String(savedLoc.lat ?? '').trim() && String(savedLoc.lon ?? '').trim() && Number.isFinite(Number(savedLoc.lat)) && Number.isFinite(Number(savedLoc.lon)) && savedLoc.name) {
     const preset = matchPresetLocation(savedLoc.lat, savedLoc.lon);
     if (preset) {
       STATE.locationKey = preset.key; STATE.locationName = preset.name;
@@ -2264,7 +2272,7 @@ function ensFullSpan(ens) {
   const K = ens.memberCount || 0, ok = v => v !== null && v !== undefined && Number.isFinite(Number(v));
   let i = 0;
   for (; i < ens.dates.length; i++) {
-    const row = (ens.maxM && ens.maxM[i]) || (ens.minM && ens.minM[i]) || [];
+    const row = (ens.maxM?.[i]?.some(ok) ? ens.maxM[i] : ens.minM?.[i]) || [];
     if (!K || row.filter(ok).length < K * 0.9) break;
   }
   return Math.max(1, i);
@@ -2357,6 +2365,8 @@ if (clr) clr.classList.add('hidden');
 if (STATE.fetchController) { try { STATE.fetchController.abort(); } catch (e) {} STATE.fetchController = null; }
 if (STATE.obsController) { try { STATE.obsController.abort(); } catch (e) {} STATE.obsController = null; }
 STATE.activeFetch = false;
+clearTimeout(_bufferWakeTimer);
+_geoSearchCtrl?.abort();
 STATE._obsP = null;
 STATE._obsKey = null;
 
@@ -3345,7 +3355,7 @@ function getCachedMemberTotals(ens, dn, metric, requireFull = false) {
   if (cache.totals.has(key)) return cache.totals.get(key);
   const num = v => v != null && Number.isFinite(Number(v));
   const rm = ens.rainM || [], sm = ens.snowM || [];
-  const K = Math.max(rm[0]?.length || 0, sm[0]?.length || 0);
+  const K = Math.max(0, ...rm.map(r => r?.length || 0), ...sm.map(r => r?.length || 0));
   const lim = Math.min(dn, ens.dates.length);
   const out = [];
   for (let j = 0; j < K; j++) {
@@ -4274,7 +4284,7 @@ else wind.textContent = `Wind: ${pre}${obs.windMph} mph`;
 if (ageBadge) ageBadge.textContent = isFallbackModel ? 'Grid Analysis' : fmtAge(obs.ageMin);
 time.textContent = obs.timestamp ? `${new Date(obs.timestamp).toLocaleTimeString('en-US', { timeZone: STATE.tz, hour: 'numeric', minute: '2-digit' })} · ${obs.st.name} (${obs.st.id})` : `${obs.st.name}`;
 const pr = obs.primary, why = pr?.err ? 'offline' : !pr?.usable ? 'no report' : `last reported ${fmtAge(pr.ageMin)}`;
-if (isFallbackModel) showNote('Showing gridded analysis (outside NWS ASOS coverage).', 'bg-sky-50 border-sky-200 text-sky-900');
+if (isFallbackModel) showNote('Showing gridded analysis (NWS ASOS unavailable).', 'bg-sky-50 border-sky-200 text-sky-900');
 else if (obs.stale) showNote(`No station reported within ${OBS_MAX_AGE_MIN}m; showing latest.`, 'bg-rose-50 border-rose-200 text-rose-900');
 else if (fb) showNote(`${primaryId} ${why}; using ${obs.st.id}${obs.st.dist != null ? ` (${Math.round(obs.st.dist)} mi)` : ''}.`, 'bg-amber-50 border-amber-200 text-amber-900');
 } else {
@@ -4302,6 +4312,37 @@ if (obs && obs.ok) {
   if (stNameEl) stNameEl.textContent = STATE.stationId || 'ASOS';
 }
 if (obsOnly) return;
+if (STATE.rawData?.hourly) { const h = STATE.rawData.hourly, ids = getActiveModelIds(), now0 = getLocationNowIsoHour(); let i0 = h.time.findIndex(t => t >= now0); if (i0 < 0) i0 = 0;
+const modelSnowUnit = id => String(STATE.rawData?.hourly_units?.[`snowfall_${id}`] || (id === 'ecmwf_ifs025' ? STATE.snowUnits.ecmwf : (id === 'gfs_seamless' ? STATE.snowUnits.gfs : (id === 'ncep_nbm_conus' ? STATE.snowUnits.nbm : STATE.snowUnits.rrfs))) || 'inch');
+const av = (pre, k, conv = v => v) => { const v = ids.map(id => { const raw = h[`${pre}_${id}`]?.[k]; return (raw != null && Number.isFinite(Number(raw))) ? conv(Number(raw), id) : null; }).filter(x => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+let cells = '', pq = 0;
+for (let k = i0; k < Math.min(i0 + 24, h.time.length); k++) {
+const t = av('temperature_2m', k), td = av('dewpoint_2m', k), q = av('precipitation', k) || 0, rRaw = av('rain', k), shRaw = av('showers', k), snIn = av('snowfall', k, (v, id) => snowValueToInches(v, modelSnowUnit(id)));
+pq += q;
+const _toC = v => (v != null && Number.isFinite(Number(v))) ? (Number(v) - 32) * 5 / 9 : null;
+const _t925C = _toC(av('temperature_925hPa', k)), _t850C = _toC(av('temperature_850hPa', k)), _t700C = _toC(av('temperature_700hPa', k));
+const _aloft = (_t925C != null || _t850C != null || _t700C != null) ? { t925C: _t925C, t850C: _t850C, t700C: _t700C } : null;
+let cls = classifyHourlyPrecipPhase(q, rRaw, shRaw, snIn, t, td, _aloft);
+{ // Classify each model on its own fields, then take the precip-weighted majority phase (avoids mixing rain/showers/snowfall from different model subsets)
+  const wts = {}, best = {};
+  ids.forEach(id => {
+    const g = a => { const x = h[`${a}_${id}`]?.[k]; return (x != null && Number.isFinite(Number(x))) ? Number(x) : null; };
+    const mq = g('precipitation'); if (mq == null || mq < 0.004) return;
+    const mSn = g('snowfall');
+    const m925 = _toC(g('temperature_925hPa')), m850 = _toC(g('temperature_850hPa')), m700 = _toC(g('temperature_700hPa'));
+    const mAl = (m925 != null || m850 != null || m700 != null) ? { t925C: m925, t850C: m850, t700C: m700 } : null;
+    const c = classifyHourlyPrecipPhase(mq, g('rain'), g('showers'), mSn == null ? null : snowValueToInches(mSn, modelSnowUnit(id)), g('temperature_2m'), g('dewpoint_2m'), mAl);
+    if (!c.phase) return;
+    wts[c.phase] = (wts[c.phase] || 0) + mq;
+    if (!best[c.phase] || mq > best[c.phase].q) best[c.phase] = { q: mq, c };
+  });
+  const ph = Object.keys(wts).sort((a, b) => wts[b] - wts[a])[0];
+  if (ph) cls = best[ph].c;
+}
+const hr = Number(h.time[k].slice(11, 13));
+cells += `<div class="flex-1 min-w-0" title="${escapeHtml(`${formatHourlyLabel(h.time[k])}: ${t != null ? Math.round(t) + '°F' : '--'}${cls.phase ? ' · ' + cls.label + ' ' + q.toFixed(2) + ' in' : ''}`)}"><div class="h-4 rounded-[2px]" style="background:${cls.color};opacity:${cls.phase ? Math.min(1, 0.55 + q * 8) : 1}"></div><div class="text-[8px] text-slate-400 text-center leading-tight mt-0.5">${hr % 6 === 0 ? `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}` : '&nbsp;'}</div><div class="text-[9px] font-mono font-semibold text-slate-700 text-center leading-none">${hr % 4 === 0 && t != null ? Math.round(t) + '°' : '&nbsp;'}</div></div>`;
+}
+const _h24 = document.getElementById('hero-24h'); if (_h24) _h24.innerHTML = `<div class="flex gap-px">${cells}</div>`; const _h24n = document.getElementById('hero-24h-note'); if (_h24n) _h24n.textContent = pq >= 0.004 ? `${pq.toFixed(2)} in liq` : 'dry'; }
 const ens = STATE.ensembleData[STATE.ensembleModel];
 const hd = document.getElementById('hero-headline'), sub = document.getElementById('hero-sub'), stats = document.getElementById('hero-outlook-stats');
 const severe = (STATE.activeAlerts || []).find(a => a.severity === 'Extreme' || a.severity === 'Severe');
@@ -4408,37 +4449,7 @@ ${bar}
 };
 stats.innerHTML = w7.map(dayHtml).join('');
 
-{ const h = STATE.rawData.hourly, ids = getActiveModelIds(), now0 = getLocationNowIsoHour(); let i0 = h.time.findIndex(t => t >= now0); if (i0 < 0) i0 = 0;
-const modelSnowUnit = id => String(STATE.rawData?.hourly_units?.[`snowfall_${id}`] || (id === 'ecmwf_ifs025' ? STATE.snowUnits.ecmwf : (id === 'gfs_seamless' ? STATE.snowUnits.gfs : (id === 'ncep_nbm_conus' ? STATE.snowUnits.nbm : STATE.snowUnits.rrfs))) || 'inch');
-const av = (pre, k, conv = v => v) => { const v = ids.map(id => { const raw = h[`${pre}_${id}`]?.[k]; return (raw != null && Number.isFinite(Number(raw))) ? conv(Number(raw), id) : null; }).filter(x => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-let cells = '', pq = 0;
-for (let k = i0; k < Math.min(i0 + 24, h.time.length); k++) {
-const t = av('temperature_2m', k), td = av('dewpoint_2m', k), q = av('precipitation', k) || 0, rRaw = av('rain', k), shRaw = av('showers', k), snIn = av('snowfall', k, (v, id) => snowValueToInches(v, modelSnowUnit(id)));
-pq += q;
-const _toC = v => (v != null && Number.isFinite(Number(v))) ? (Number(v) - 32) * 5 / 9 : null;
-const _t925C = _toC(av('temperature_925hPa', k)), _t850C = _toC(av('temperature_850hPa', k)), _t700C = _toC(av('temperature_700hPa', k));
-const _aloft = (_t925C != null || _t850C != null || _t700C != null) ? { t925C: _t925C, t850C: _t850C, t700C: _t700C } : null;
-let cls = classifyHourlyPrecipPhase(q, rRaw, shRaw, snIn, t, td, _aloft);
-{ // Classify each model on its own fields, then take the precip-weighted majority phase (avoids mixing rain/showers/snowfall from different model subsets)
-  const wts = {}, best = {};
-  ids.forEach(id => {
-    const g = a => { const x = h[`${a}_${id}`]?.[k]; return (x != null && Number.isFinite(Number(x))) ? Number(x) : null; };
-    const mq = g('precipitation'); if (mq == null || mq < 0.004) return;
-    const mSn = g('snowfall');
-    const m925 = _toC(g('temperature_925hPa')), m850 = _toC(g('temperature_850hPa')), m700 = _toC(g('temperature_700hPa'));
-    const mAl = (m925 != null || m850 != null || m700 != null) ? { t925C: m925, t850C: m850, t700C: m700 } : null;
-    const c = classifyHourlyPrecipPhase(mq, g('rain'), g('showers'), mSn == null ? null : snowValueToInches(mSn, modelSnowUnit(id)), g('temperature_2m'), g('dewpoint_2m'), mAl);
-    if (!c.phase) return;
-    wts[c.phase] = (wts[c.phase] || 0) + mq;
-    if (!best[c.phase] || mq > best[c.phase].q) best[c.phase] = { q: mq, c };
-  });
-  const ph = Object.keys(wts).sort((a, b) => wts[b] - wts[a])[0];
-  if (ph) cls = best[ph].c;
-}
-const hr = Number(h.time[k].slice(11, 13));
-cells += `<div class="flex-1 min-w-0" title="${escapeHtml(`${formatHourlyLabel(h.time[k])}: ${t != null ? Math.round(t) + '°F' : '--'}${cls.phase ? ' · ' + cls.label + ' ' + q.toFixed(2) + ' in' : ''}`)}"><div class="h-4 rounded-[2px]" style="background:${cls.color};opacity:${cls.phase ? Math.min(1, 0.55 + q * 8) : 1}"></div><div class="text-[8px] text-slate-400 text-center leading-tight mt-0.5">${hr % 6 === 0 ? `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}` : '&nbsp;'}</div><div class="text-[9px] font-mono font-semibold text-slate-700 text-center leading-none">${hr % 4 === 0 && t != null ? Math.round(t) + '°' : '&nbsp;'}</div></div>`;
-}
-const _h24 = document.getElementById('hero-24h'); if (_h24) _h24.innerHTML = `<div class="flex gap-px">${cells}</div>`; const _h24n = document.getElementById('hero-24h-note'); if (_h24n) _h24n.textContent = pq >= 0.004 ? `${pq.toFixed(2)} in liq` : 'dry'; }
+
 }
 }
 
@@ -4546,7 +4557,7 @@ ctx.moveTo(cx, yFn(s.p25)); ctx.lineTo(cx, yFn(s.p10));
 ctx.moveTo(cx - cp, yFn(s.p10)); ctx.lineTo(cx + cp, yFn(s.p10));
 ctx.stroke();
 
-const yTop = yFn(s.p75);
+const yTop = Math.min(yFn(s.p75), yFn(s.p25) - 3);
 const yBot = yFn(s.p25);
 const h0 = Math.max(3, yBot - yTop);
 const grad = ctx.createLinearGradient(0, yTop, 0, yTop + h0);
@@ -4639,7 +4650,7 @@ function renderEnsembleModelComparison(n) {
   ];
   const sumMat = (mat, capN, factor = 1) => {
     if (!mat || !mat.length) return [];
-    const lim = Math.min(capN, mat.length), K = mat[0]?.length || 0, out = [];
+    const lim = Math.min(capN, mat.length), K = Math.max(0, ...mat.map(r => r?.length || 0)), out = [];
     for (let j = 0; j < K; j++) {
       let s = 0, c = 0;
       for (let i = 0; i < lim; i++) {
@@ -4790,8 +4801,8 @@ const stLiq = buildDistSeries(ens, n, 'liquid', cum);
 const detRain = buildDetPrecipSeries(n, 'rain', cum);
 const detSnow = buildDetPrecipSeries(n, 'snow', cum);
 
-const allR = stRain.map(s => s.p90).concat(stRain.map(s => s.mean), ...detRain.map(d => d.v.filter(v => v != null)));
-const allS = stSnow.map(s => s.p90).concat(stSnow.map(s => s.mean), ...detSnow.map(d => d.v.filter(v => v != null)));
+const allR = stRain.map(s => s.p90).concat(STATE.precipMembers ? stRain.map(s => s.max) : [], stRain.map(s => s.mean), ...detRain.map(d => d.v.filter(v => v != null)));
+const allS = stSnow.map(s => s.p90).concat(STATE.precipMembers ? stSnow.map(s => s.max) : [], stSnow.map(s => s.mean), ...detSnow.map(d => d.v.filter(v => v != null)));
 const yMaxR = fixedAxisMax(Math.max(...allR, 0.01), 3);
 const yMaxS = fixedAxisMax(Math.max(...allS, 0.01), 4);
 
@@ -4937,7 +4948,7 @@ const accent = { snow: '#1d4ed8', rain: '#047857', liquid: '#0f766e' }[mode];
 const dec = mode === 'snow' ? 1 : 2;
 const st = buildDistSeries(ens, n, mode, cum);
 const dets = buildDetPrecipSeries(n, mode, cum);
-const all = st.map(s => s.p90).concat(st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
+const all = st.map(s => s.p90).concat(STATE.precipMembers ? st.map(s => s.max) : [], st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
 const yMax = fixedAxisMax(Math.max(...all, 0.01), mode === 'snow' ? 4 : 3);
 const y = v => m.t + ph - Math.min(v, yMax) / yMax * ph;
 
@@ -5104,8 +5115,7 @@ ${fmtDets(g.detSingle, dec)}
 }
 tip.classList.remove('hidden');
 const cardRect = tip.parentElement.getBoundingClientRect(), cx = g.margin.left + (idx + 0.5) * g.colW;
-let left = cx + 14;
-if (left + 324 > cardRect.width) left = Math.max(8, cx - 328);
+let left = cx + 14; const tw = tip.offsetWidth; if (left + tw > cardRect.width - 8) left = cx - tw - 14; left = Math.max(8, Math.min(left, cardRect.width - tw - 8));
 tip.style.left = `${left}px`;
 tip.style.top = '10px';
 }
@@ -5205,8 +5215,8 @@ function stmWindow(M, ds, a, b) {
   const spread = per.length > 1 ? Math.max(...per.map(x => x.v)) - Math.min(...per.map(x => x.v)) : 0;
   const amts = per.map(x => x.amt).sort((x, y) => x - y), amed = amts.length ? amts[Math.floor(amts.length / 2)] : 0;
   const amtAgree = ensAgree(per.map(x => ({ nm: x.nm, v: x.amt })), Math.max(snowy ? .5 : .1, .25 * amed), ['lighter', 'heavier']);
-  const dets = M.dets.map(d => { let s = 0, ok = 0; for (let i = a; i <= b; i++) if (d.daily[i] != null) { s += d.daily[i]; ok = 1; } return { nm: d.nm, v: ok ? s : null }; });
-  const vals = per.map(x => x.mean).concat(snowy ? dets.filter(d => d.v != null).map(d => d.v) : []);
+  const dets = M.dets.map(d => { let s = 0, ok = 0; for (let i = a; i <= b; i++) if (d.daily[i] != null) { s += d.daily[i]; ok = 1; } return { nm: d.nm, v: ok ? s : null, partial: !!ok && !(d.daily.slice(a, b + 1).filter(v => v != null).length === b - a + 1) }; });
+  const vals = per.map(x => x.mean).concat(snowy ? dets.filter(d => d.v != null && !d.partial).map(d => d.v) : []);
   const cr = vals.length > 1 ? (Math.max(...vals) - Math.min(...vals)) / Math.max(stmAvg(vals), snowy ? .5 : .1) : 0;
   const cons = vals.length < 2 ? 'n/a' : cr < .4 ? 'High' : cr < .9 ? 'Medium' : 'Low';
   const score = chance * (spread <= .15 ? 1 : spread <= .3 ? .85 : .65) * (cons === 'Low' ? .75 : cons === 'Medium' ? .92 : 1);
@@ -5440,7 +5450,7 @@ function ssnBuild(nDays = 15) {
   const dates = Array.from(new Set(srcs.flatMap(s => s.ens.dates))).sort().slice(0, nDays), n = dates.length, members = [];
   const num = v => (v == null || !Number.isFinite(+v)) ? null : +v;
   srcs.forEach(s => {
-    const im = new Map(s.ens.dates.map((d, i) => [d, i])), K = s.ens.snowM[0] ? s.ens.snowM[0].length : 0;
+    const im = new Map(s.ens.dates.map((d, i) => [d, i])), K = Math.max(0, ...s.ens.snowM.map(r => r?.length || 0));
     for (let j = 0; j < K; j++) {
       const daily = [], tmax = [], tmin = [], rain = []; let have = 0, tot = 0;
       dates.forEach(d => { const i = im.get(d); const v = i == null ? null : num(s.ens.snowM[i] && s.ens.snowM[i][j]); daily.push(v); tmax.push(i == null ? null : num(s.ens.maxM && s.ens.maxM[i] && s.ens.maxM[i][j])); rain.push(i == null ? null : num(s.ens.rainM && s.ens.rainM[i] && s.ens.rainM[i][j])); tmin.push(i == null ? null : num(s.ens.minM && s.ens.minM[i] && s.ens.minM[i][j])); if (v != null) { have++; tot += v; } });
@@ -5458,7 +5468,7 @@ function ssnBuild(nDays = 15) {
   const dets = [['ECMWF', D.snowfall_sum_ecmwf_ifs025, SU.ecmwf], ['GFS', D.snowfall_sum_gfs_seamless, SU.gfs], ['RRFS', cl.snow, SU.rrfs], ['NBM', clN.snow, SU.nbm]].map(([nm, arr, u]) => {
     const daily = dates.map(d => { const i = di.get(d), v = (i == null || !arr) ? null : arr[i]; return v == null ? null : snowValueToInches(v, u); });
     return { nm, col: SSN_DCOL[nm], daily, total: daily.reduce((a, v) => a + (v || 0), 0), has: daily.some(v => v != null) };
-  }).filter(d => d.has);
+  }).filter(d => d.has && STATE.visibleModels[d.nm.toLowerCase()] !== false);
   // Snowpack: start 0, + new snow, - melt (0.06 in/°F above 32 + 3x rain), 3%/day settling
   members.forEach(m => { let p = 0; m.pack = dates.map((_, i) => { p += m.daily[i] || 0; const t = m.tmax[i]; p = Math.max(0, p - ((t != null && t > 32) ? (t - 32) * .06 : 0) - (m.rain[i] || 0) * 3) * .97; return m.daily[i] == null ? null : p; }); });
   const pack = dates.map((_, i) => ssnMean(members.map(m => m.pack[i]).filter(v => v != null)));
@@ -5472,8 +5482,8 @@ function ssnWin(M, a, b) {
   const tots = rows.map(r => r.t).sort((x, y) => x - y), N = tots.length, med = ssnQ(tots, .5);
   const per = M.srcs.map(s => { const v = rows.filter(r => r.m.src === s.s).map(r => r.t); return { s: s.s, n: v.length, mean: ssnMean(v), c1: ssnGE(v, 1) }; });
   let peak = a, pv = -1; for (let i = a; i <= b; i++) { const mu = ssnMean(M.members.map(m => m.daily[i]).filter(v => v != null)); if (mu > pv) { pv = mu; peak = i; } }
-  const dets = M.dets.map(d => { let s = 0, ok = 0; for (let i = a; i <= b; i++) if (d.daily[i] != null) { s += d.daily[i]; ok = 1; } return { nm: d.nm, v: ok ? s : null }; });
-  const vals = per.filter(p => p.n).map(p => p.mean).concat(dets.filter(d => d.v != null).map(d => d.v));
+  const dets = M.dets.map(d => { let s = 0, ok = 0; for (let i = a; i <= b; i++) if (d.daily[i] != null) { s += d.daily[i]; ok = 1; } return { nm: d.nm, v: ok ? s : null, partial: !!ok && !(d.daily.slice(a, b + 1).filter(v => v != null).length === b - a + 1) }; });
+  const vals = per.filter(p => p.n).map(p => p.mean).concat(dets.filter(d => d.v != null && !d.partial).map(d => d.v));
   const ratio = vals.length > 1 ? (Math.max(...vals) - Math.min(...vals)) / Math.max(ssnMean(vals), .5) : 0;
   let tS = 0, tN = 0, rS = 0; rows.forEach(({ m }) => { for (let i = a; i <= b; i++) { if (m.tmax[i] != null) { tS += m.tmax[i]; tN++; } rS += m.rain[i] || 0; } });
   return { a, b, N, tots, q25: ssnQ(tots, .25), q75: ssnQ(tots, .75), mean: ssnMean(tots), med, p90: ssnQ(tots, .9), per, peak, dets, cons: vals.length < 2 ? 'n/a' : ratio < .4 ? 'High' : ratio < .9 ? 'Medium' : 'Low',
@@ -5577,7 +5587,12 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
     return `<circle class="ssn-dot" data-act="focus" data-mid="${p.m.id}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isF ? 6.5 : r}" fill="${p.m.col}" fill-opacity="${op}" stroke="${isF ? '#0f172a' : '#fff'}" stroke-width="${isF ? 2.2 : .85}"><title>${escapeHtml(p.m.label)}${ssnRunTag(p.m.src, false)} · ${ssnF(p.v)} in · peak ${p.m.peak < 99 ? escapeHtml(ssnWd(M.dates[p.m.peak])) : 'none'}</title></circle>`;
   }).join('');
   const lane = { RRFS: cy - ph * .38, NBM: cy - ph * .26, ECMWF: cy + ph * .28, GFS: cy + ph * .40 };
-  const dia = dets.map(d => { const x = X(d.total), y = lane[d.nm]; return `<g><polygon points="${x},${y - 7.5} ${x + 7.5},${y} ${x},${y + 7.5} ${x - 7.5},${y}" fill="${d.col}" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="miter"><title>${escapeHtml(d.nm)} Det${ssnRunTag(d.nm, false)} · ${ssnF(d.total)} in</title></polygon></g>`; }).join('');
+  const dia = dets.map(d => {
+    const x = X(d.total), y = lane[d.nm], left = x > W - R - 80;
+    const look = d.partial ? `fill="#fff" stroke="${d.col}" stroke-width="2.2" stroke-dasharray="3 2"` : `fill="${d.col}" stroke="#0f172a" stroke-width="1.8"`;
+    const tag = d.partial ? `<text x="${left ? x - 11 : x + 11}" y="${y + 3.5}" text-anchor="${left ? 'end' : 'start'}" font-size="10" font-weight="700" fill="#334155" stroke="#f8fafc" stroke-width="3" paint-order="stroke">${escapeHtml(d.nm)} partial</text>` : '';
+    return `<g><polygon points="${x},${y - 7.5} ${x + 7.5},${y} ${x},${y + 7.5} ${x - 7.5},${y}" ${look} stroke-linejoin="miter"><title>${escapeHtml(d.nm)} Det${ssnRunTag(d.nm, false)} · ${ssnF(d.total)} in${d.partial ? ' · partial: does not cover every day shown' : ''}</title></polygon>${tag}</g>`;
+  }).join('');
   // Threshold zones: soft amber bands (1-3, 3-6, 6+) with small flag labels in a strip above the plot
   const thrs = [1, 3, 6].filter(t => t < xMax - 1e-9), tints = [.05, .09, .13], pillH = 16, rowY = [5, 24], usedP = [[], []];
   const bnd = thrs.map(t => X(t)).concat(W - R);
@@ -5617,7 +5632,7 @@ function stmSwarmCard() {
   const wins = SSN.wins || [], sc = wins.find(w => w.a + '-' + w.b === SSN.scope);
   if (SSN.scope !== 'all' && !sc) SSN.scope = 'all';
   const a = sc ? sc.a : 0, b = sc ? sc.b : M.span - 1, rows = stmRows(M, a, b), N = rows.length;
-  const dets = M.dets.map(d => { let s = 0, ok = false; for (let i = a; i <= b; i++) { if (d.daily[i] != null) { s += d.daily[i]; ok = true; } } return ok ? { nm: d.nm, col: d.col, total: s } : null; }).filter(Boolean);
+  const dets = M.dets.map(d => { let s = 0, ok = false; for (let i = a; i <= b; i++) { if (d.daily[i] != null) { s += d.daily[i]; ok = true; } } return ok ? { nm: d.nm, col: d.col, total: s, partial: !(d.daily.slice(a, b + 1).filter(v => v != null).length === b - a + 1) } : null; }).filter(Boolean);
   // Systems that can't give a full-window total (e.g. GEFS ends at day 10): left out of every stat, shown as ghosts + badge
   const inIds = new Set(rows.map(x => x.m.id)), T = M.members.length;
   const ghosts = M.members.filter(m => !inIds.has(m.id)).map(m => { let S = 0, k = 0; for (let i = a; i <= b; i++) if (m.daily[i] != null) { S += m.daily[i]; k++; } return k ? { m, S, k, n: b - a + 1 } : null; }).filter(Boolean);
@@ -5633,7 +5648,6 @@ function stmSwarmCard() {
   const scopeLbl = sc ? rng(sc) : `All ${M.span} days`;
   const chips = [['all', `All ${M.span}d`]].concat(wins.map(w => [w.a + '-' + w.b, w.a === w.b ? ssnMd(M.dates[w.a]) : ssnMd(M.dates[w.a]) + '–' + ssnMd(M.dates[w.b])]))
     .map(([v, l]) => `<button type="button" data-act="scope" data-v="${v}" class="stm-chip ${SSN.scope === v ? 'on' : ''}" aria-pressed="${SSN.scope === v}">${escapeHtml(l)}</button>`).join('');
-  const pkI = M.pack.length ? M.pack.indexOf(Math.max(...M.pack)) : -1;
   const foc = SSN.focus && M.byId.get(SSN.focus), fr = foc && rows.find(r => r.m.id === foc.id);
   const fm = foc
     ? `<b>${foc.label}</b>${ssnRunTag(foc.src, true)} · total <b>${ssnF(fr ? fr.S : null)} in</b> · peak ${foc.peak < 99 ? ssnWd(M.dates[foc.peak]) + ' (' + ssnF(foc.daily[foc.peak]) + ' in)' : 'none'} · <a href="#" data-act="clearfocus" class="text-sky-700 font-semibold underline">clear focus</a>`
@@ -5641,10 +5655,6 @@ function stmSwarmCard() {
   const ladder = `<div class="ssn-pct-row">${[['Min', sw.min, ''], ['P10', sw.q10, ''], ['Q25', sw.q25, ''], ['Med', sw.med, 'hi'], ['Mean', sw.mean, 'hi'], ['Q75', sw.q75, ''], ['P90', sw.q90, '']].map(([l, v, c]) => `<div class="ssn-pct-cell ${c}"><span>${l}</span><b>${ssnF(v)}"</b></div>`).join('')}</div>`;
   const strip = `<div class="ssn-strip"><div class="flex flex-wrap items-center justify-between gap-2 mb-2.5"><span class="ssn-cap">Odds of reaching each total · ${escapeHtml(scopeLbl)}</span><span class="ssn-mono text-[11px] text-slate-600">≥1 in: ${M.srcs.map(s => { const r = rows.filter(x => x.m.src === s.s), c = r.filter(x => x.S >= 1 - 1e-9).length; return `${s.s} ${c}/${r.length} (${r.length ? Math.round(c / r.length * 100) : 0}%)`; }).join(' · ')}</span></div>
 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">${[.1, 1, 3, 6, 10].map(t => { const c = rows.filter(r => r.S >= t - 1e-9).length, p = stmBal(rows, 'S', t, M.srcs), pct = Math.round(p * 100); return `<div class="ssn-ex ${t === .1 ? 'ssn-ex-on' : t === 1 ? 'ssn-ex-key' : ''}"><div class="flex justify-between font-bold text-xs"><span>≥ ${t} in</span><span class="ssn-mono">${pct}%</span></div><div class="ssn-ex-bar"><i style="width:${Math.max(pct, pct > 0 ? 3 : 0)}%"></i></div><div class="ssn-mono text-[10.5px] opacity-80">${c}/${N} mbrs</div></div>`; }).join('')}</div></div>`;
-  const pm = Math.max(...M.pack, .1), bars = M.dates.map((d, i) => {
-    const isPeak = i === pkI && M.pack[i] >= .1, bg = M.pack[i] < .05 ? '#e2e8f0' : (isPeak ? '#0284c7' : '#38bdf8');
-    return `<div class="ssn-bcol" title="${escapeHtml(ssnLong(d))}: ${M.pack[i].toFixed(1)} in modeled snowpack"><span class="ssn-mono text-[10px] font-bold ${M.pack[i] < .05 ? 'text-slate-400' : (isPeak ? 'text-sky-800' : 'text-slate-900')}">${M.pack[i] < .05 ? '0.0' : M.pack[i].toFixed(1)}</span><div class="ssn-bar ${isPeak ? 'ssn-bar-peak' : ''}" style="height:${Math.max(4, M.pack[i] / pm * 38)}px;background:${bg}"></div><span class="text-[10px] ${isPeak ? 'font-bold text-sky-800' : 'text-slate-500'}">${ssnWd(d)}</span></div>`;
-  }).join('');
   root.innerHTML = `<div class="ssn-head"><div class="flex items-start gap-2.5 min-w-0"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Member Snowfall Spread [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">${N} members</span>${exChip}</div><p class="ssn-sub">Each dot is one ensemble member's snow total for the period you pick. Shaded zones mark the 1, 3 and 6 in storm-window thresholds, with the share of members reaching each. The axis is square-root scaled so the crowded low end stays readable. Diamonds are deterministic runs.${exNote}</p></div></div><div class="stm-chips" role="group" aria-label="Period">${chips}</div></div>
 <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-1"><div class="flex flex-wrap items-center gap-3 font-semibold">${M.srcs.map(s => exMap.has(s.s) ? `<span><i class="ssn-dotk" style="background:#fff;border:1.5px dashed ${s.col};box-sizing:border-box"></i>${s.s} <span class="font-normal text-slate-500">(${ghosts.some(q => q.m.src === s.s) ? 'partial, not counted' : 'excluded'})</span></span>` : `<span><i class="ssn-dotk" style="background:${s.col}"></i>${s.s}</span>`).join('')}<span class="text-slate-300">|</span>${M.dets.map(d => `<span><i class="ssn-dia" style="background:${d.col};border:1.5px solid #0f172a;box-sizing:border-box"></i>${d.nm} Det</span>`).join('')}</div><span class="ssn-mono text-[11px] text-slate-600">${escapeHtml(scopeLbl)} · Max ${ssnF(sw.max)}"</span></div>
 <div class="ssn-swarm">${sw.svg}${ladder}<div class="ssn-note">${fm}</div></div>
@@ -5731,7 +5741,7 @@ function ssnDaily() {
 <div class="ssn-tile"><span>Expected ${M.span}-day total</span><b>${ssnF2(w.mean)}"</b><small>Middle 80% of members: ${ssnF2(ssnQ(w.tots, .1))}–${ssnF2(w.p90)}"</small></div>
 <div class="ssn-tile"><span>Snowiest day</span><b>${P.mean >= .004 ? ssnMd(P.d) : 'None'}</b><small>${P.mean >= .004 ? `${ssnPct(P.p05)} chance of ≥0.5" · mean ${ssnF2(P.mean)}"` : 'No meaningful snow signal'}</small></div>
 <div class="ssn-tile"><span>Any day ≥1"</span><b>${ssnPct(anyN(1))}</b><small>${ssnPct(anyN(3))} for ≥3" · ${N} members${M.span < M.n ? ` · first ${M.span}d` : ''}</small></div>
-<div class="ssn-tile"><span>Model agreement</span><b><i class="ssn-cons ssn-cons-${String(w.cons).replace('/', '')}"></i>${w.cons}</b><small>${w.per.filter(p => p.n).map(p => `${p.s} ${ssnF2(p.mean)}"`).concat(w.dets.filter(d => d.v != null).map(d => `${d.nm} ${ssnF2(d.v)}"`)).join(' · ')}</small></div></div>`;
+<div class="ssn-tile"><span>Model agreement</span><b><i class="ssn-cons ssn-cons-${String(w.cons).replace('/', '')}"></i>${w.cons}</b><small>${w.per.filter(p => p.n).map(p => `${p.s} ${ssnF2(p.mean)}"`).concat(w.dets.filter(d => d.v != null).map(d => `${d.nm} ${ssnF2(d.v)}"${d.partial ? ' (partial)' : ''}`)).join(' · ')}</small></div></div>`;
   const legend = `<div class="ssn-key"><span><i class="ssn-key-iqr"></i>Middle 50%</span><span><i class="ssn-key-band"></i>10–90% range</span><span><i class="ssn-key-med"></i>Median</span><span><i class="ssn-dia" style="background:#fff;border:1.75px solid #0b1b3a"></i>Mean</span><span class="ssn-key-sep"></span><span class="ssn-key-grp">Members</span>${M.srcs.map(s => `<span><i class="ssn-dotk sm" style="background:${s.col}"></i>${s.s}</span>`).join('')}<span class="ssn-key-sep"></span><span class="ssn-key-grp">Models</span>${M.dets.map(d => `<span><i class="ssn-dotk ring" style="background:${d.col}"></i>${d.nm}</span>`).join('')}</div>`;
   const base = SSN.lock != null ? SSN.lock : pk;
   root.innerHTML = `<div class="ssn-head"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily New Snowfall [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Pooled blend · ${N} members</span></div><p class="ssn-sub">One dot per ensemble member. Linear scale, 0–4" by default; the axis expands automatically when a bigger storm shows up.</p></div>${legend}</div>
@@ -5776,7 +5786,7 @@ function ssnMatrix() {
     const p = k / N;
     return `<div class="ssn-cum ${SSN.thr === t ? 'ssn-cum-on' : ''}" data-act="thr" data-v="${t}"><div class="flex justify-between items-baseline font-bold text-xs"><span>Total ≥ ${(+t).toFixed(t < 1 ? 2 : 1)} in</span><span class="ssn-mono text-sm text-slate-900">${Math.round(p * 100)}%</span></div><div class="ssn-prog"><i style="width:${Math.max(p * 100, p > 0 ? 3 : 0)}%"></i></div><div class="ssn-mono text-[10.5px] text-slate-500">${k}/${N} complete · pooled</div></div>`;
   }).join('') : `<div class="col-span-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">No ensemble members cover the full ${M.span}-day period.</div>`;
-  if (SSN.cell.day !== 'total' && (SSN.cell.day < 0 || SSN.cell.day >= M.dates.length)) {
+  if (SSN.cell.day !== 'total' && (!Number.isFinite(SSN.cell.day) || SSN.cell.day < 0 || SSN.cell.day >= M.dates.length)) {
     SSN.cell = { thr: SSN.thr, day: Math.max(0, M.dates.length - 1) };
   }
   const c = SSN.cell, isT = c.day === 'total', ttl = isT ? `${M.span}-day total · ≥ ${(+c.thr).toFixed(c.thr < 1 ? 2 : 1)} in` : `${ssnLong(M.dates[c.day])} · ≥ ${(+c.thr).toFixed(c.thr < 1 ? 2 : 1)} in`;
@@ -5790,8 +5800,7 @@ function ssnMatrix() {
 
 function ssnAct(a, el) {
   const d = el.dataset;
-  if (a === 'pack') { SSN.pack = !SSN.pack; stmSwarmCard(); }
-  else if (a === 'scope') { SSN.scope = d.v; stmSwarmCard(); if (el.closest('#member-diagnostics-card')) { const t = document.getElementById('ssn-swarm'); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); } }
+  if (a === 'scope') { SSN.scope = d.v; stmSwarmCard(); if (el.closest('#member-diagnostics-card')) { const t = document.getElementById('ssn-swarm'); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); } }
   else if (a === 'thr') { SSN.thr = +d.v; SSN.cell = { thr: SSN.thr, day: 'total' }; ssnMatrix(); }
   else if (a === 'cell') { SSN.thr = +d.thr; SSN.cell = { thr: SSN.thr, day: d.day === 'total' ? 'total' : +d.day }; ssnMatrix(); }
   else if (a === 'focus') { SSN.focus = SSN.focus === d.mid ? null : d.mid; stmSwarmCard(); }
@@ -5828,7 +5837,7 @@ function ensTrendRetry() {
   if (STATE._etbf?.key === key) STATE._etbf = null;
   if (STATE._etbfBusy === key) STATE._etbfBusy = null;
   try { localStorage.removeItem(key + '_bf'); } catch (e) {}
-  renderEnsTrendGrid();
+
 }
 function ensTrendLoadBackfill() {
   const key = `wx_ens_trend_v3_${getLocationSlug()}`, bk = key + '_bf';
@@ -5859,62 +5868,18 @@ function ensTrendLoadBackfill() {
     if (out.length > 0) { try { localStorage.setItem(bk, JSON.stringify({ t: Date.now(), runs: out })); } catch (e) {} }
     if (key === `wx_ens_trend_v3_${getLocationSlug()}`) {
       STATE._etbf = { key, runs: out };
-      renderEnsTrendGrid();
+
     }
   }).catch(err => {
     if (STATE._etbfBusy === key) STATE._etbfBusy = null;
     if (key === `wx_ens_trend_v3_${getLocationSlug()}`) {
       STATE._etbf = { key, runs: [], error: (err && err.message) ? err.message : 'Unable to reach Open-Meteo Previous Runs API.' };
-      renderEnsTrendGrid();
+
     }
   });
 }
-function renderEnsTrendGrid() {
-  const host = document.getElementById('ens-trend-grid'); if (!host) return;
-  const key = `wx_ens_trend_v3_${getLocationSlug()}`, num = v => v != null && Number.isFinite(Number(v));
-  ensTrendLoadBackfill();
-  const entry = STATE._etbf?.key === key ? STATE._etbf : null;
-  const runs = entry ? entry.runs : [], badge = document.getElementById('ens-trend-badge');
-  if (badge) badge.textContent = `${runs.length} run${runs.length === 1 ? '' : 's'}`;
-  if (!runs.length) {
-    if (entry?.error) {
-      host.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs text-rose-700"><span>Could not load deterministic run history: ${escapeHtml(entry.error)}</span><button type="button" onclick="ensTrendRetry()" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Retry</button></div>`;
-    } else if (entry && !STATE._etbfBusy) {
-      host.innerHTML = '<div class="flex flex-wrap items-center gap-2 text-xs text-slate-600"><span>No deterministic run history returned for this location.</span><button type="button" onclick="ensTrendRetry()" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Retry</button></div>';
-    } else {
-      host.innerHTML = '<p class="text-xs text-slate-500">Loading deterministic run history…</p>';
-    }
-    return;
-  }
-  const DAY = 86400000, todayStr = new Date(runs[runs.length - 1].id).toISOString().slice(0, 10), T0 = Date.parse(todayStr + 'T00:00:00Z');
-  const dates = []; for (let k = -7; k <= 10; k++) dates.push(new Date(T0 + k * DAY).toISOString().slice(0, 10));
-  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const stops = [[0, 245, 179, 245], [10, 209, 108, 215], [20, 135, 50, 185], [30, 55, 36, 152], [40, 9, 168, 219], [50, 1, 215, 134], [60, 120, 208, 4], [70, 251, 245, 1], [80, 251, 139, 0], [90, 212, 38, 2], [100, 168, 11, 3]]; // same stops as the Blended ensemble strip
-  const col = v => {
-    const c = Math.max(0, Math.min(100, v)); let s0 = stops[0], s1 = stops[stops.length - 1];
-    for (let k = 0; k < stops.length - 1; k++) if (c >= stops[k][0] && c <= stops[k + 1][0]) { s0 = stops[k]; s1 = stops[k + 1]; break; }
-    const f = s1[0] === s0[0] ? 0 : (c - s0[0]) / (s1[0] - s0[0]), rgb = [1, 2, 3].map(i => Math.round(s0[i] + (s1[i] - s0[i]) * f));
-    return `background:rgb(${rgb.join(',')});color:${(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 < 0.52 ? '#ffffff' : '#0f172a'}`;
-  };
-  const coords = `${Math.abs(STATE.lat).toFixed(2)}°${STATE.lat >= 0 ? 'N' : 'S'}, ${Math.abs(STATE.lon).toFixed(2)}°${STATE.lon >= 0 ? 'E' : 'W'}`;
-  const nR = runs.length;
-  const build = (field, title) => {
-    const rows = runs.map((r, ri) => {
-      const now = ri === nR - 1, m = new Map(r.dates.map((d, i) => [d, r[field][i]]));
-      const cells = dates.map(d => {
-        const v = m.get(d); if (!num(v)) return '<td class="w-[22px] min-w-[22px] h-[17px]"></td>';
-        const lead = Math.round((Date.parse(d + 'T00:00:00Z') - r.id) / DAY), st = col(Number(v));
-        return `<td class="w-[22px] min-w-[22px] h-[17px] p-0 text-center font-mono text-[10px] font-bold tabular-nums border border-black/70" style="${st}" title="${escapeHtml(`${d} · issued ${new Date(r.id).toISOString().slice(0, 10)} (${lead}d lead): ${v}°F`)}">${Math.round(v)}</td>`;
-      }).join('');
-      return `<tr><td class="pl-1.5 pr-1.5 text-right whitespace-nowrap font-mono text-[9px] ${now ? 'font-bold text-slate-900' : 'text-slate-400'}">${now ? 'Now' : '−' + (nR - 1 - ri) + 'd'}</td>${cells}</tr>`;
-    }).join('');
-    const head = `<tr><td></td>${dates.map(d => `<td class="text-center leading-none py-1 ${d === todayStr ? 'bg-slate-900 text-white' : 'text-slate-700'}"><div class="font-mono text-[10px] font-semibold">${d.slice(8)}</div><div class="text-[8px] ${d === todayStr ? 'text-slate-200' : 'text-slate-400'}">${wd[new Date(d + 'T12:00:00Z').getUTCDay()]}</div></td>`).join('')}</tr>`;
-    return `<div class="min-w-0 flex-1 basis-[400px] rounded-xl border border-slate-200 bg-slate-50/70 p-3"><div class="flex items-baseline justify-between gap-2 mb-2"><div><h3 class="text-xs font-bold text-slate-800">${title}</h3><p class="text-[11px] text-slate-500">Run-to-run trend · ${nR - 1} previous runs</p></div><span class="text-[10px] font-mono text-slate-400">${coords}</span></div><div class="rounded-lg border border-slate-300 bg-white overflow-x-auto"><table class="border-collapse mx-auto"><tbody>${rows}${head}</tbody></table></div></div>`;
-  };
-  const _lastRunDate = (typeof runs !== 'undefined' && runs.length) ? new Date(runs[runs.length - 1].id).toISOString().slice(0, 10) : todayStr;
-  host.innerHTML = build('hi', 'Daily High [°F]') + build('lo', 'Daily Low [°F]') + `<p class="basis-full text-[11px] text-slate-500">Latest run: ${_lastRunDate.replace(/-/g, '')}00Z (bottom row) · today marked below</p>`;
-}
-function renderDashboard() { if (!STATE.rawData) return; if (STATE._lastRunsResults) renderModelRunsBar(STATE._lastRunsResults); updateHorizonLabels(); renderHero(); renderEnsembleMeteogram(); renderEnsTrendGrid(); renderPrecipEns(); renderOutlook(); renderBufrComparison(); renderKpis(); renderHourlySection(); renderComparisonTable(); renderSnowSuite(); }
+
+function renderDashboard() { if (!STATE.rawData) return; if (STATE._lastRunsResults) renderModelRunsBar(STATE._lastRunsResults); updateHorizonLabels(); renderHero(); renderEnsembleMeteogram(); renderPrecipEns(); renderOutlook(); renderBufrComparison(); renderHourlySection(); renderSnowSuite(); }
 const CacheHub = (() => {
   let forceArmed = false, forceTimer = null;
   let clearArmed = false, clearTimer = null;
@@ -5962,7 +5927,7 @@ const CacheHub = (() => {
         const openNow = !!(p && !p.classList.contains('hidden'));
         const busyNow = STATE.activeFetch || refreshing.size > 0;
         if (busyNow) {
-          updateBadge();
+          updateBadge(true);
         } else if (openNow) {
           if (liveTickCount % 15 === 0) renderPopover();
         } else {
@@ -6495,7 +6460,7 @@ const CacheHub = (() => {
       </div>`;
   }
 
-  function updateBadge() {
+  function updateBadge(fromTick = false) {
     const pillBtn = document.getElementById('fresh-badge');
     const tsEl = document.getElementById('fetch-timestamp');
     const dotEl = document.getElementById('fresh-badge-dot');
@@ -6526,7 +6491,7 @@ const CacheHub = (() => {
       if (dotEl) dotEl.className = 'h-2 w-2 rounded-full bg-sky-500 shrink-0';
       if (tsEl) tsEl.textContent = latest ? `Checking… (${fmtStampLocal(latest)})` : 'Checking model cycles…';
       const pop = document.getElementById('cache-popover');
-      if (pop && !pop.classList.contains('hidden')) renderPopover();
+      if (!fromTick && pop && !pop.classList.contains('hidden')) renderPopover();
       syncLiveTicker();
       return;
     }
@@ -6622,7 +6587,7 @@ function setHorizon(days) {
 function toggleModel(key) {
 const next = { ...STATE.visibleModels, [key]: !STATE.visibleModels[key] };
 if (!next.ecmwf && !next.gfs && !next.rrfs && !next.nbm) { showBanner('At least one deterministic model must remain active.', 'info'); return; }
-STATE.visibleModels = next; updateModelToggleButtons(); syncUrlState(); renderEnsembleMeteogram(); renderPrecipEns(); renderHourlySection(); renderBufrComparison(); renderHero();
+STATE.visibleModels = next; updateModelToggleButtons(); syncUrlState(); renderEnsembleMeteogram(); renderPrecipEns(); renderHourlySection(); renderBufrComparison(); renderHero(); renderOutlook(); renderSnowSuite();
 }
 function updateModelToggleButtons() {
 const cfg = [{ k: 'ecmwf', id: 'btn-model-ecmwf', cls: 'bg-white text-blue-700 border border-slate-300 shadow-sm' }, { k: 'gfs', id: 'btn-model-gfs', cls: 'bg-white text-orange-600 border border-slate-300 shadow-sm' }, { k: 'rrfs', id: 'btn-model-rrfs', cls: 'bg-white text-emerald-600 border border-slate-300 shadow-sm' }, { k: 'nbm', id: 'btn-model-nbm', cls: 'bg-white text-fuchsia-600 border border-slate-300 shadow-sm' }];
@@ -6630,7 +6595,7 @@ cfg.forEach(c => { const b = document.getElementById(c.id), on = STATE.visibleMo
 }
 function setEnsembleModel(m) {
 if (!STATE.ensembleData[m]) { showBanner('That ensemble feed is currently unavailable.', 'info'); return; }
-STATE.ensembleModel = m; STATE.hoverDayIdx = null; STATE.precipHoverIdx = null; updateEnsembleButtons(); syncUrlState(); renderHero(); renderEnsembleMeteogram(); renderPrecipEns(); renderKpis(); renderOutlook();
+STATE.ensembleModel = m; STATE.hoverDayIdx = null; STATE.precipHoverIdx = null; updateEnsembleButtons(); syncUrlState(); renderHero(); renderEnsembleMeteogram(); renderPrecipEns(); renderOutlook();
 }
 function updateEnsembleButtons() {
 const ec = STATE.ensembleData.ecmwf_eps?.memberCount || 51, ac = STATE.ensembleData.aifs_ens?.memberCount || 51, gc = STATE.ensembleData.gefs?.memberCount || 31, wc = STATE.ensembleData.weathernext2?.memberCount || 64, bc = STATE.ensembleData.blended?.memberCount || (ec + ac + gc + wc);
@@ -6664,7 +6629,7 @@ syncUrlState(); renderEnsembleMeteogram();
    years (Open-Meteo archive / ERA5 reanalysis), smoothed over 7 days. One ~48-day window per year is
    fetched once, cached for 45 days per location, and routed through wx-shared.js so it is counted,
    cached and paused when the daily budget runs low (about 35 API calls per location per month). */
-const CLIMO = { YEARS: 10, MIN_YEARS: 6, BEHIND: 3, AHEAD: 44, TTL_MS: 45 * 86400000, RETRY_MS: 30 * 60000 };
+const CLIMO = { YEARS: 6, MIN_YEARS: 4, BEHIND: 3, AHEAD: 44, TTL_MS: 45 * 86400000, RETRY_MS: 30 * 60000 };
 const _climoMem = new Map(), _climoFail = new Map();
 let _climoBusy = null;
 const climoMD = iso => String(iso).slice(5, 10);
@@ -6702,6 +6667,7 @@ function climoRequests() {
 async function buildClimatology() {
   const lat = STATE.lat, lon = STATE.lon, tzEnc = encodeURIComponent(STATE.tz), reqs = climoRequests();
   const acc = { hi: {}, lo: {} };
+  const waitKey = climoStorageKey() + '_wait';
   let order = null, ok = 0, blocked = false;
   const add = (bucket, k, v) => { if (v == null || !Number.isFinite(Number(v))) return; (bucket[k] = bucket[k] || []).push(Number(v)); };
   const one = async ([s, e]) => {
@@ -6713,10 +6679,11 @@ async function buildClimatology() {
     if (!order) order = t.map(climoMD);
     ok++;
   };
-  for (let i = 0; i < reqs.length && !blocked; i += 5) {
-    const res = await Promise.allSettled(reqs.slice(i, i + 5).map(one));
+  for (let i = 0; i < reqs.length && !blocked; i += 2) {
+    const res = await Promise.allSettled(reqs.slice(i, i + 2).map(one));
     blocked = res.some(r => r.status === 'rejected' && (r.reason?.status === 429 || r.reason?.isRateLimitLockout));
   }
+  if (blocked) { try { localStorage.setItem(waitKey, String(Date.now() + 6 * 3600000)); } catch (e) {} }
   if (ok < CLIMO.MIN_YEARS || !order) return null;
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const smooth = bucket => {
@@ -6735,9 +6702,10 @@ function ensureClimatology() {
   const key = climoStorageKey();
   if (Date.now() - (_climoFail.get(key) || 0) < CLIMO.RETRY_MS) return;
   if (RateLimitGuard.getLockout()) return;
-  // lowPriorityOk artificial gate removed
+  try { if (Date.now() < Number(localStorage.getItem(key + '_wait'))) return; } catch (e) {}
   _climoFail.set(key, Date.now()); // treated as an attempt; cleared on success
-  _climoBusy = buildClimatology().then(rec => {
+  _climoBusy = new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, { timeout: 4000 }) : setTimeout(r, 1500))
+  .then(() => { if (climoStorageKey() === key) return buildClimatology(); _climoFail.delete(key); return null; }).then(rec => {
     if (!rec) return;
     _climoMem.set(key, rec); _climoFail.delete(key);
     try { localStorage.setItem(key, JSON.stringify(rec)); } catch (e) {}
@@ -6983,7 +6951,7 @@ tip.innerHTML = `<div class="flex items-center justify-between border-b border-s
 </div>`;
 tip.classList.remove('hidden');
 const cardRect = tip.parentElement.getBoundingClientRect(), cx = g.margin.left + (idx + 0.5) * g.colW;
-let left = cx + 14; if (left + 292 > cardRect.width) left = Math.max(8, cx - 296);
+let left = cx + 14; const tw = tip.offsetWidth; if (left + tw > cardRect.width - 8) left = cx - tw - 14; left = Math.max(8, Math.min(left, cardRect.width - tw - 8));
 tip.style.left = `${left}px`; tip.style.top = '10px';
 }
 function clearHoveredDay() {
@@ -7005,18 +6973,7 @@ if (STATE.hoverDayIdx !== null) {
 }
 }
 
-function renderKpis() {
-const d = STATE.rawData.daily, cleanRrfs = STATE.rawData._cleanRrfs, h = Math.min(STATE.horizon, d.time.length);
-const rng = formatHorizonWindowRange(d.time, h);
-const winPill = document.getElementById('kpi-window-pill');
-if (winPill) winPill.textContent = `${h}-Day Forecast Window${rng ? ' · ' + rng : ''}`;
 
-const ens = STATE.ensembleData?.[STATE.ensembleModel];
-const ensNames = { blended: 'Blended', ecmwf_eps: 'EPS', aifs_ens: 'AIFS', gefs: 'GEFS', weathernext2: 'GOOGLE' };
-const ensPill = document.getElementById('kpi-ens-pill');
-if (ensPill) ensPill.textContent = ens ? `${ensNames[STATE.ensembleModel] || 'Ensemble'} · ${ens.memberCount} members` : 'Ensemble unavailable';
-
-}
 
 /* ======================== WIND & GUST RADAR (>25 MPH) ======================== */
 const WG = { g: null, raf: 0, showModels: true, pinnedIdx: null, _dayParity: 0 };
@@ -7139,7 +7096,7 @@ function wgUpdateTip() {
   const tF = tr.temps?.[idx], qIn = tr.precips?.[idx], snIn = tr.snows?.[idx], cls = tr.classes?.[idx];
   const gMin = tr.gustMin?.[idx], gMax = tr.gustMax?.[idx];
   const over25 = wg != null && wg > 25;
-  const sev = wg >= 58 ? 'SEVERE 58+' : wg >= 40 ? 'GALE 40+' : over25 ? 'ALERT >25' : 'BELOW 25';
+  const sev = wg == null ? 'NO DATA' : wg >= 58 ? 'SEVERE 58+' : wg >= 40 ? 'GALE 40+' : over25 ? 'ALERT >25' : 'BELOW 25';
   const sevColor = wg >= 58 ? '#be123c' : wg >= 40 ? '#c2410c' : over25 ? '#b45309' : '#475569';
   const sevBg = wg >= 58 ? '#ffe4e6' : wg >= 40 ? '#ffedd5' : over25 ? '#fef3c7' : '#f1f5f9';
   const dirTxt = dir != null && Number.isFinite(dir) ? ` · ${degreesToCardinal(dir)}` : '';
@@ -7549,7 +7506,7 @@ function renderHourlySection() {
     const wg = formatWindMph(avg(gVals));
     const gMn = gVals.length ? formatWindMph(Math.min(...gVals)) : null;
     const gMx = gVals.length ? formatWindMph(Math.max(...gVals)) : null;
-    const avgDeg = arr => { if (!arr.length) return null; let sx = 0, sy = 0; arr.forEach(d => { const r = d * Math.PI / 180; sx += Math.cos(r); sy += Math.sin(r); }); return (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360; };
+    const avgDeg = arr => { if (!arr.length) return null; let sx = 0, sy = 0; arr.forEach(d => { const r = d * Math.PI / 180; sx += Math.cos(r); sy += Math.sin(r); }); return Math.hypot(sx, sy) < 1e-6 ? null : (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360; };
     const wd = avgDeg(pick('wind_direction_10m'));
     const _toC = v => (v != null && Number.isFinite(Number(v))) ? (Number(v) - 32) * 5 / 9 : null;
     const _t925C = _toC(avg(pick('temperature_925hPa'))), _t850C = _toC(avg(pick('temperature_850hPa'))), _t700C = _toC(avg(pick('temperature_700hPa')));
@@ -7691,104 +7648,7 @@ function initHourlyInteractions() {
   if (window.ResizeObserver) new ResizeObserver(() => wgQueueDraw()).observe(cv.parentElement);
 }
 
-function renderComparisonTable() {
-const tbody = document.getElementById('comparison-table-body');
-if (!tbody || !STATE.rawData?.daily?.time) return;
-const raw = STATE.rawData, d = raw.daily, hTimes = raw.hourly?.time || [];
-const cleanRrfs = raw._cleanRrfs || { max: [], min: [], rain: [], snow: [] };
-const cleanNbm = raw._cleanNbm || { max: [], min: [], rain: [], snow: [] };
-const h = Math.min(STATE.horizon, d.time.length);
-const num = v => (v !== null && v !== undefined && Number.isFinite(Number(v))) ? Number(v) : null;
-const buildModelDayMap = (maxArr, minArr, rainArr, snowArr, dailySnowUnit, hourlyPrefix = null, hourlySnowUnit = dailySnowUnit) => {
-  const map = new Map();
-  d.time.forEach((ds, idx) => {
-    const hi = num(maxArr?.[idx]), lo = num(minArr?.[idx]);
-    const rn = num(rainArr?.[idx]), snRaw = num(snowArr?.[idx]);
-    const sn = snRaw == null ? null : formatSnowIn(snRaw, dailySnowUnit);
-    if (hi != null || lo != null || rn != null || sn != null) {
-      map.set(ds, { date: ds, hi, lo, rain: rn, snow: sn });
-    }
-  });
-  if (hourlyPrefix && hTimes.length) {
-    const hT = raw.hourly[`temperature_2m_${hourlyPrefix}`] || [];
-    const hR = raw.hourly[`rain_${hourlyPrefix}`] || [];
-    const hS = raw.hourly[`snowfall_${hourlyPrefix}`] || [];
-    const hBuckets = new Map();
-    hTimes.forEach((ts, idx) => {
-      const ds = ts.slice(0, 10);
-      let b = hBuckets.get(ds);
-      if (!b) { b = { t: [], r: 0, hasR: false, s: 0, hasS: false }; hBuckets.set(ds, b); }
-      const tv = num(hT[idx]); if (tv != null) b.t.push(tv);
-      const rv = num(hR[idx]); if (rv != null) { b.r += rv; b.hasR = true; }
-      const sv = num(hS[idx]); if (sv != null) { b.s += sv; b.hasS = true; }
-    });
-    hBuckets.forEach((b, ds) => {
-      const cur = map.get(ds);
-      const hHi = b.t.length ? Math.max(...b.t) : null;
-      const hLo = b.t.length ? Math.min(...b.t) : null;
-      const hRn = b.hasR ? b.r : null;
-      const hSn = b.hasS ? formatSnowIn(b.s, hourlySnowUnit) : null;
-      if (!cur) {
-        if (hHi != null || hLo != null || hRn != null || hSn != null) map.set(ds, { date: ds, hi: hHi, lo: hLo, rain: hRn, snow: hSn });
-      } else {
-        if (cur.hi == null && hHi != null) cur.hi = hHi;
-        if (cur.lo == null && hLo != null) cur.lo = hLo;
-        if (cur.rain == null && hRn != null) cur.rain = hRn;
-        if (cur.snow == null && hSn != null) cur.snow = hSn;
-      }
-    });
-  }
-  return map;
-};
-const eMap = buildModelDayMap(d.temperature_2m_max_ecmwf_ifs025, d.temperature_2m_min_ecmwf_ifs025, d.rain_sum_ecmwf_ifs025, d.snowfall_sum_ecmwf_ifs025, STATE.snowUnits.ecmwf, 'ecmwf_ifs025', String(raw.hourly_units?.[`snowfall_ecmwf_ifs025`] || STATE.snowUnits.ecmwf || 'inch'));
-const gMap = buildModelDayMap(d.temperature_2m_max_gfs_seamless, d.temperature_2m_min_gfs_seamless, d.rain_sum_gfs_seamless, d.snowfall_sum_gfs_seamless, STATE.snowUnits.gfs, 'gfs_seamless', String(raw.hourly_units?.[`snowfall_gfs_seamless`] || STATE.snowUnits.gfs || 'inch'));
-const hUnit = (id, fb) => String(STATE.rawData?.hourly_units?.[`snowfall_${id}`] || fb || 'inch');
-const rMap = buildModelDayMap(cleanRrfs.max, cleanRrfs.min, cleanRrfs.rain, cleanRrfs.snow, STATE.snowUnits.rrfs, 'ncep_rrfs_conus', hUnit('ncep_rrfs_conus', STATE.snowUnits.rrfs));
-const nMap = buildModelDayMap(cleanNbm.max, cleanNbm.min, cleanNbm.rain, cleanNbm.snow, STATE.snowUnits.nbm, 'ncep_nbm_conus', hUnit('ncep_nbm_conus', STATE.snowUnits.nbm));
-const allDates = Array.from(new Set([...d.time.slice(0, h), ...eMap.keys(), ...gMap.keys(), ...rMap.keys(), ...nMap.keys()])).sort().slice(0, h);
-const fmtTempCell = (rec, accent) => {
-  if (!rec || rec.hi == null || rec.lo == null) return '<span class="text-slate-300">—</span>';
-  const loCls = rec.lo <= 32 ? 'text-blue-700 font-semibold' : 'text-slate-500';
-  return `<div class="leading-tight"><span class="text-slate-900 font-semibold">${Math.round(rec.hi)}</span><span class="text-slate-300">/</span><span class="${loCls}">${Math.round(rec.lo)}</span></div>`;
-};
-const fmtPart = (val, kind, cls) => {
-  if (val == null || !Number.isFinite(val)) return '<span class="text-slate-300">—</span>';
-  if (kind === 'rain') {
-    if (val < 0.01) return '<span class="text-slate-300">0</span>';
-    return `<span class="${val >= 0.25 ? cls + ' font-bold' : 'text-slate-700'}">${val.toFixed(2)}</span>`;
-  }
-  if (val < 0.05) return '<span class="text-slate-300">0</span>';
-  return `<span class="${val >= 0.5 ? cls + ' font-bold' : 'text-slate-700'}">${val.toFixed(1)}</span>`;
-};
-const fmtQuad = (recs, kind) => {
-  const cols = [['text-blue-700', 'E'], ['text-orange-600', 'G'], ['text-fuchsia-700', 'N'], ['text-emerald-700', 'R']];
-  const parts = recs.map((rec, idx) => {
-    const v = rec ? rec[kind] : null;
-    const lbl = rec ? `${cols[idx][1]} (${rec.date}): ${v == null ? '—' : v.toFixed(kind === 'rain' ? 2 : 1)}` : `${cols[idx][1]}: —`;
-    return `<span class="inline-block w-[30px] text-right" title="${escapeHtml(lbl)}">${fmtPart(v, kind, cols[idx][0])}</span>`;
-  });
-  return `<div class="inline-flex items-center justify-center whitespace-nowrap tabular-nums">${parts.join('<span class="text-slate-300 px-[1px]">/</span>')}</div>`;
-};
-let rows = '';
-allDates.forEach((dateStr, i) => {
-  const eRec = eMap.get(dateStr) || null, gRec = gMap.get(dateStr) || null, rRec = rMap.get(dateStr) || null, nRec = nMap.get(dateStr) || null;
-  const recs = [eRec, gRec, nRec, rRec];
-  const maxSnowIn = Math.max(...recs.map(r => r?.snow || 0));
-  const maxRainIn = Math.max(...recs.map(r => r?.rain || 0));
-  const hiVals = recs.map(r => r?.hi).filter(v => v != null);
-  const spread = hiVals.length >= 2 ? Math.max(...hiVals) - Math.min(...hiVals) : 0;
-  let badge = '';
-  if (maxSnowIn >= 1.0 && maxRainIn >= 0.15) badge = '<span class="ml-1 px-1.5 py-px text-[9px] font-sans font-semibold rounded-full bg-pink-100 text-pink-800">Mix</span>';
-  else if (maxSnowIn >= 3.0) badge = '<span class="ml-1 px-1.5 py-px text-[9px] font-sans font-semibold rounded-full bg-blue-100 text-blue-800">Snow</span>';
-  else if (maxSnowIn >= 0.5) badge = '<span class="ml-1 px-1.5 py-px text-[9px] font-sans font-semibold rounded-full bg-sky-100 text-sky-800">Flurries</span>';
-  else if (maxRainIn >= 0.5) badge = '<span class="ml-1 px-1.5 py-px text-[9px] font-sans font-semibold rounded-full bg-emerald-100 text-emerald-800">Rain</span>';
-  else if (spread >= 7) badge = `<span class="ml-1 px-1.5 py-px text-[9px] font-sans font-semibold rounded-full bg-amber-100 text-amber-800">±${Math.round(spread)}°</span>`;
-  const rowBg = maxSnowIn >= 1.0 ? 'bg-blue-50/40' : (i % 2 === 1 ? 'bg-slate-50/50' : 'bg-white');
-  const stickyBg = maxSnowIn >= 1.0 ? 'bg-blue-50/95' : (i % 2 === 1 ? 'bg-slate-50' : 'bg-white');
-  rows += `<tr class="${rowBg} hover:bg-slate-100/80 transition-colors align-middle"><td class="py-1.5 px-2.5 font-sans font-semibold text-slate-800 whitespace-nowrap sticky left-0 ${stickyBg}">${escapeHtml(formatWeekdayShort(dateStr))} <span class="font-mono font-normal text-slate-500">${escapeHtml(formatShortMonthDay(dateStr))}</span>${badge}</td><td class="py-1.5 px-2 text-center whitespace-nowrap">${fmtTempCell(eRec, 'ECMWF')}</td><td class="py-1.5 px-2 text-center whitespace-nowrap">${fmtTempCell(gRec, 'GFS')}</td><td class="py-1.5 px-2 text-center whitespace-nowrap">${fmtTempCell(nRec, 'NBM')}</td><td class="py-1.5 px-2 text-center whitespace-nowrap">${fmtTempCell(rRec, 'RRFS')}</td><td class="py-1.5 px-2 text-center whitespace-nowrap border-l border-slate-200">${fmtQuad(recs, 'rain')}</td><td class="py-1.5 px-2 text-center whitespace-nowrap border-l border-slate-200">${fmtQuad(recs, 'snow')}</td></tr>`;
-});
-tbody.innerHTML = rows;
-}
+
 
 /* ======================== INTERACTIVE NWS ALERTS & MODAL ======================== */
 function formatAlertTime(iso) {
@@ -8048,6 +7908,8 @@ senderName: p.senderName || 'National Weather Service'
 });
 const liveIds = new Set(STATE.activeAlerts.map(a => String(a.id)));
 Object.keys(STATE._alertAutoTimers).forEach(id => { if (!liveIds.has(id)) { clearTimeout(STATE._alertAutoTimers[id]); delete STATE._alertAutoTimers[id]; } });
+Object.keys(STATE._alertReappearTimers).forEach(id => { if (!liveIds.has(id)) { clearTimeout(STATE._alertReappearTimers[id]); delete STATE._alertReappearTimers[id]; } });
+STATE._alertHoveredIds.forEach(id => { if (!liveIds.has(String(id))) STATE._alertHoveredIds.delete(id); });
 renderAlertsUI();
 renderHero();
 } catch (e) {
@@ -8334,7 +8196,7 @@ function _bufrBuildCycleRows(label, modelId, timesH, curRow, curInitTs, curRunTa
     const stamp = _bufrStripDate(e.initTs ? formatRunInitStamp({ init: e.initTs }) : e.runTag);
     return {
       title: `${stamp || 'Run'} ${label}`,
-      sub: e.fromSnapshot ? 'Archived run' : 'Cached run',
+      sub: e.fromSnapshot ? 'Archived · 10:1 est.' : 'Cached run',
       total, rain: rainT, snow: snowT, mix: mixT,
       isDaily: false, isCached: true, bars,
       sortTs: e.initTs || (e.savedAt ? e.savedAt / 1000 : 0)
@@ -8476,6 +8338,20 @@ function _bufrSunModel(timesH) {
   return { byDate, intervals, isDay, nightSegs };
 }
 
+let _bufrTiles = null;
+function bufrPatternTiles() {
+  if (_bufrTiles) return _bufrTiles;
+  const tile = (size, bg, line, width) => {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, size, size);
+    x.strokeStyle = line; x.lineWidth = width;
+    const o = size === 8 ? 2 : 1;
+    x.beginPath(); x.moveTo(-o, size + o); x.lineTo(size + o, -o); x.stroke();
+    return c;
+  };
+  return (_bufrTiles = { hatch: tile(8, '#f1f5f9', '#cbd5e1', 1.1), mix: tile(6, '#ec4899', 'rgba(255,255,255,0.65)', 1.3) });
+}
+
 function renderBufrComparison() {
   syncBufrControls();
   const canvas = document.getElementById('bufrComparisonCanvas');
@@ -8592,7 +8468,9 @@ function renderBufrComparison() {
       const cur = mRows[i];
       if (cur.validCount === 0) { cur.delta = null; continue; }
       const prev = mRows.slice(i + 1).find(p => p.validCount > 0);
-      cur.delta = prev ? (cur.total - prev.total) : null;
+      let diff = 0, overlap = 0;
+      if (prev) cur.bars.forEach((c, k) => { const p = prev.bars[k]; if (c && p) { overlap++; diff += (c.phase ? c.val : 0) - (p.phase ? p.val : 0); } });
+      cur.delta = overlap ? diff : null;
     }
   });
 
@@ -8756,23 +8634,9 @@ function renderBufrComparison() {
     ctx.restore();
   }
 
-  // Diagonal hatch pattern for NO DATA regions
-  const hatchCanvas = document.createElement('canvas');
-  hatchCanvas.width = 8; hatchCanvas.height = 8;
-  const hctx = hatchCanvas.getContext('2d');
-  hctx.fillStyle = '#f1f5f9'; hctx.fillRect(0, 0, 8, 8);
-  hctx.strokeStyle = '#cbd5e1'; hctx.lineWidth = 1.1;
-  hctx.beginPath(); hctx.moveTo(-2, 10); hctx.lineTo(10, -2); hctx.stroke();
-  const noDataPat = ctx.createPattern(hatchCanvas, 'repeat');
-
-  // Color-blind-safe diagonal hatch pattern for Mix / Freezing Rain / Sleet bars
-  const mixCanvas = document.createElement('canvas');
-  mixCanvas.width = 6; mixCanvas.height = 6;
-  const mctx = mixCanvas.getContext('2d');
-  mctx.fillStyle = '#ec4899'; mctx.fillRect(0, 0, 6, 6);
-  mctx.strokeStyle = 'rgba(255,255,255,0.65)'; mctx.lineWidth = 1.3;
-  mctx.beginPath(); mctx.moveTo(-1, 7); mctx.lineTo(7, -1); mctx.stroke();
-  const mixPat = ctx.createPattern(mixCanvas, 'repeat');
+  const tiles = bufrPatternTiles();
+  const noDataPat = ctx.createPattern(tiles.hatch, 'repeat');
+  const mixPat = ctx.createPattern(tiles.mix, 'repeat'); // color-blind-safe Mix hatch
 
   // Night shading (sunset -> sunrise) behind every row; daylight stays clear
   if (sunModel) {
@@ -9009,92 +8873,11 @@ if (document.readyState === 'loading') {
 
 
 /* ======================== UPGRADE SUITE: WxStore, WxWorker, Weighting, Flash-Freeze, Pressure, Verification, A11y, Export ======================== */
-const WxStore = (() => {
-  const listeners = new Map();
-  function subscribe(evt, fn) {
-    if (!listeners.has(evt)) listeners.set(evt, new Set());
-    listeners.get(evt).add(fn);
-    return () => listeners.get(evt)?.delete(fn);
-  }
-  function dispatch(evt, payload) {
-    if (evt === 'ENS_MODEL_CHANGE') { STATE.ensembleModel = payload; renderEnsembleMeteogram(); renderPrecipEns(); renderHero(); updateFreshBadge(); }
-    const set = listeners.get(evt);
-    if (set) set.forEach(fn => { try { fn(payload); } catch (e) { console.warn('[WxStore]', evt, e); } });
-  }
-  return { subscribe, dispatch };
-})();
 
-const WxWorker = (() => {
-  let worker = null, seq = 0;
-  const pending = new Map();
-  function init() {
-    if (worker || typeof Worker === 'undefined' || typeof Blob === 'undefined') return worker;
-    try {
-      const code = `self.onmessage = function(e){
-        const {id, op, vals, q} = e.data;
-        if (op === 'quantileSort') {
-          const s = vals.slice().sort((a,b)=>a-b);
-          if (!s.length) { self.postMessage({id, res: null}); return; }
-          const pos = (s.length-1)*q, b = Math.floor(pos), r = pos-b;
-          const res = s[b+1]!==undefined ? s[b]+r*(s[b+1]-s[b]) : s[b];
-          self.postMessage({id, res});
-        }
-      };`;
-      const blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
-      worker = new Worker(blobUrl);
-      URL.revokeObjectURL(blobUrl);
-      worker.onmessage = ev => {
-        const p = pending.get(ev.data.id);
-        if (p) { pending.delete(ev.data.id); p.resolve(ev.data.res); }
-      };
-      worker.onerror = err => {
-        for (const p of pending.values()) p.reject(err);
-        pending.clear();
-        worker = null;
-      };
-    } catch (e) { worker = null; }
-    return worker;
-  }
-  function quantileAsync(vals, q) {
-    const w = init();
-    if (!w || !vals || vals.length < 150) {
-      const s = (vals || []).slice().sort((a, b) => a - b);
-      return Promise.resolve(computeQuantile(s, q));
-    }
-    return new Promise((resolve, reject) => {
-      const id = ++seq;
-      pending.set(id, { resolve, reject });
-      w.postMessage({ id, op: 'quantileSort', vals, q });
-    });
-  }
-  return { quantileAsync };
-})();
 
-const WxVerify = (() => {
-  function brierScore(probs, obs) {
-    if (!probs?.length || probs.length !== obs?.length) return null;
-    let s = 0;
-    for (let i = 0; i < probs.length; i++) s += (probs[i] - obs[i]) ** 2;
-    return s / probs.length;
-  }
-  function crpsEmpirical(members, obs) {
-    if (!members?.length || !Number.isFinite(obs)) return null;
-    const n = members.length;
-    let term1 = 0, term2 = 0;
-    for (let i = 0; i < n; i++) {
-      term1 += Math.abs(members[i] - obs);
-      for (let j = 0; j < n; j++) term2 += Math.abs(members[i] - members[j]);
-    }
-    return term1 / n - term2 / (2 * n * n);
-  }
-  function rankHistogramBin(members, obs) {
-    if (!members?.length || !Number.isFinite(obs)) return null;
-    let rank = 0;
-    for (let i = 0; i < members.length; i++) if (members[i] < obs) rank++;
-    return rank;
-  }
-  return { brierScore, crpsEmpirical, rankHistogramBin };
-})();
+
+
+
 
 function initCanvasKeyboardNav() {
   const specs = [
@@ -9124,7 +8907,7 @@ function initCanvasKeyboardNav() {
     window.addEventListener('load', () => {
       let skip = false; try { skip = localStorage.getItem('wx_sw_missing_v1') === '1'; } catch (e) {}
       if (skip) return;
-      fetch('./sw.js', { method: 'HEAD' }).then(r => { if (r.ok) navigator.serviceWorker.register('./sw.js').catch(() => {}); else { try { localStorage.setItem('wx_sw_missing_v1', '1'); } catch (e) {} } }).catch(() => {});
+      fetch('./sw.js', { method: 'HEAD' }).then(r => { if (r.ok && /javascript/i.test(r.headers.get('content-type') || '')) navigator.serviceWorker.register('./sw.js').catch(() => {}); else { try { localStorage.setItem('wx_sw_missing_v1', '1'); } catch (e) {} } }).catch(() => {});
     });
   }
 })();
