@@ -8653,14 +8653,6 @@ function renderBufrComparison() {
     sunModel.nightSegs(nCols).forEach(([a, b]) => ctx.fillRect(leftPad + a * colWN, padTop, (b - a) * colWN, rows.length * rowH));
   }
 
-  // Faint alternating day background bands
-  dayTicks.forEach((tk, i) => {
-    if (i % 2 === 1) {
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.58)';
-      ctx.fillRect(tk.x, padTop, tk.w, rows.length * rowH);
-    }
-  });
-
   // Draw each stacked row
   rows.forEach((row, rIdx) => {
     const ry = padTop + rIdx * rowH;
