@@ -367,6 +367,20 @@ section{max-width:100%!important}
 .wg-pill.is-pinned{box-shadow:none;outline:2px solid #0284c7;z-index:1}
 </style>
 <!-- wx-shared.js omitted for standalone mode; native IndexedDB fallback is active -->
+<style>
+/* Precip ensemble: fixed boxes so switching options never resizes the card */
+#pens-title{line-height:1.4;height:4.2em;overflow:hidden}
+#pens-sub{line-height:1.5;height:4.5em;overflow:hidden;white-space:pre-line}
+#pens-layout-badge{min-width:6.5rem}
+#pens-section .pens-chip-toggle{min-width:8.5rem;justify-content:center}
+#pens-strip{display:flex;flex-direction:column;height:190px}
+#pens-strip>div{display:flex;flex-direction:column;flex:1 0 auto}
+#pens-strip>div:first-child{flex-grow:0}
+#pens-strip>div>.grid{flex:1}
+#pens-strip [data-role="val"]{display:flex;align-items:center;justify-content:center}
+@media(min-width:480px){#pens-title{height:2.8em}}
+@media(min-width:768px){#pens-title{height:1.4em}#pens-sub{height:3em}}
+</style>
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen">
 <noscript><p style="padding:16px;text-align:center">This forecast dashboard needs JavaScript turned on.</p></noscript>
@@ -582,18 +596,16 @@ section{max-width:100%!important}
 </section>
 
 <!-- Improved Ensemble Precipitation Section (Refreshed & Upgraded) -->
-<section class="pens-card rounded-2xl p-4 sm:p-5">
-<div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pb-3 border-b border-slate-200">
-<div class="flex items-start gap-2.5 min-w-0">
-<div class="min-w-0">
-<div class="flex flex-wrap items-center gap-2">
-<h2 id="pens-title" class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily Rain &amp; Snowfall [in]</h2>
-<span id="pens-layout-badge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Split Rain / Snow</span>
+<section id="pens-section" class="pens-card rounded-2xl p-4 sm:p-5">
+<div class="flex flex-col gap-3 pb-3 border-b border-slate-200">
+<div>
+<div class="flex items-start justify-between gap-2">
+<h2 id="pens-title" class="min-w-0 text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily Rain &amp; Snowfall [in]</h2>
+<span id="pens-layout-badge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap text-center">197 members</span>
 </div>
 <p id="pens-sub" class="text-xs text-slate-600 mt-0.5"></p>
 </div>
-</div>
-<div id="pens-controls" class="flex flex-wrap items-center gap-2 shrink-0"></div>
+<div id="pens-controls" class="flex flex-wrap items-center gap-2"></div>
 </div>
 <div id="pens-sys-summary" class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-mono" aria-label="Ensemble system breakdown"></div>
 <div id="pens-summary" class="pens-summary hidden" aria-label="Precipitation ensemble summary"></div>
@@ -4331,7 +4343,6 @@ if (!cv || !ens || !STATE.rawData) return;
 const mode = STATE.precipMode, cum = STATE.precipCum;
 // Use the full requested horizon (up to CONFIG.FORECAST_DAYS) for both Daily and Running total views.
 const n = Math.min(STATE.horizon, ens.days.length), nTot = n, days = ens.days.slice(0, n);
-const memberNote = `${ens.memberCount} members`;
 const seg = (k, o, cur) => `<div class="pens-seg">${o.map(([v, l]) => `<button type="button" onclick="setPrecip('${k}',${typeof v === 'string' ? `'${v}'` : v})" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
 const _pensCtrl = document.getElementById('pens-controls'); if (_pensCtrl) _pensCtrl.innerHTML =
@@ -4341,25 +4352,18 @@ seg('precipCum', [[false, 'Daily'], [true, 'Running total']], cum) +
 
 const isBoth = mode === 'both';
 const mKey = document.getElementById('pens-mkey');
-if (mKey) mKey.innerHTML = 'Members ' + SSN_SRC.filter(q => STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel).map(q => `<span class="inline-flex items-center gap-1"><i class="w-1.5 h-1.5 rounded-full inline-block" style="background:${q.col}"></i>${q.s}</span>`).join('');
+if (mKey) mKey.innerHTML = 'Members ' + SSN_SRC.map(q => `<span class="inline-flex items-center gap-1 ${STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel ? '' : 'opacity-30'}"><i class="w-1.5 h-1.5 rounded-full inline-block" style="background:${q.col}"></i>${q.s}</span>`).join('');
 const bothKey = document.getElementById('pens-both-key');
 document.querySelectorAll('#pens-legend > div:first-child > span').forEach((el, i) => {
 if (i > 1) return;
 const tint = { rain: '22,163,74', snow: '37,99,235', liquid: '13,148,136' }[mode] || '100,116,139';
 el.innerHTML = (i === 0 ? '<span class="w-2 h-3.5 bg-slate-300/50 border border-slate-800 inline-block"></span>25–75% IQR' : `<span class="w-3 h-3.5 inline-block" style="background:rgba(${tint},0.08);border:1px solid rgba(${tint},0.55)"></span>10–90%`);
 });
-if (bothKey) bothKey.classList.toggle('hidden', !isBoth);
+if (bothKey) bothKey.classList.toggle('invisible', !isBoth);
 
 const layoutBadge = document.getElementById('pens-layout-badge');
 if (layoutBadge) {
-layoutBadge.textContent = isBoth ? `Split Rain / Snow · ${ens.memberCount} mbrs` : `${ens.memberCount}-Member Plume`;
-}
-
-const wrapEl = document.getElementById('pens-canvas-wrap');
-if (wrapEl) {
-wrapEl.className = isBoth ? 'relative w-full h-[370px] sm:h-[400px]' : 'relative w-full h-[295px] sm:h-[320px]';
-// Set the height inline so it is correct before the chart is measured.
-wrapEl.style.height = `${window.matchMedia('(min-width:640px)').matches ? (isBoth ? 400 : 320) : (isBoth ? 370 : 295)}px`;
+layoutBadge.textContent = `${ens.memberCount} members`;
 }
 
 const mName = STATE.ensembleModel === 'ecmwf_eps' ? 'EPS' : (STATE.ensembleModel === 'aifs_ens' ? 'AIFS' : (STATE.ensembleModel === 'gefs' ? 'GEFS' : (STATE.ensembleModel === 'weathernext2' ? 'GOOGLE' : 'Blended Ensemble')));
@@ -4370,7 +4374,7 @@ rain: 'Rain',
 snow: 'Snowfall'
 }[mode];
 const _pensTitle = document.getElementById('pens-title'); if (_pensTitle) _pensTitle.textContent = `${mName} | ${cum ? 'Running Total' : 'Daily'} ${modeTitle} [in]`;
-const _pensSub = document.getElementById('pens-sub'); if (_pensSub) _pensSub.textContent = `${n}-day · ${memberNote} · ${buildEnsembleRunStamp()} · ${STATE.locationName}${isBoth ? ' · independent Rain (top) & Snow (bottom) scales' : ''}`;
+const _pensSub = document.getElementById('pens-sub'); if (_pensSub) _pensSub.textContent = `${n}-day · ${STATE.locationName}\n${buildEnsembleRunStamp().replace(/^Data from /, 'Runs: ').replace(/ runs?$/, '').replace(/ \+ /g, ' · ')}`;
 
 { const _ps = document.getElementById('pens-summary'); if (_ps && _ps.innerHTML) _ps.innerHTML = ''; }
 if (rebuildStrip) renderEnsembleModelComparison(nTot);
