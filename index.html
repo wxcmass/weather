@@ -418,10 +418,6 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 .pens-strip-col:hover{filter:brightness(.97)}
 .pens-pbar{height:5px;border-radius:9999px;background:#e2e8f0;overflow:hidden}
 .pens-pbar > i{display:block;height:100%;border-radius:9999px}
-/* Chart height must exist before first draw: the Tailwind CDN builds JS-added classes late, which stretched the canvas. */
-#pens-canvas-wrap.h-\[370px\]{height:370px}
-#pens-canvas-wrap.h-\[295px\]{height:295px}
-@media (min-width:640px){#pens-canvas-wrap.sm\:h-\[400px\]{height:400px}#pens-canvas-wrap.sm\:h-\[320px\]{height:320px}}
 
 /* ===== Rebuilt Cache & Cycle Telemetry Hub ===== */
 #fresh-badge{transition:all .16s cubic-bezier(.22,1,.36,1);box-shadow:0 1px 2px rgba(15,23,42,.04)}
@@ -4465,6 +4461,12 @@ stats.innerHTML = w7.map(dayHtml).join('');
 }
 
 /* ======================== IMPROVED ENSEMBLE PRECIPITATION ======================== */
+// Safety net: redraw whenever the chart's drawing no longer matches its box.
+{ const w = document.getElementById('pens-canvas-wrap');
+if (w && window.ResizeObserver) new ResizeObserver(() => {
+const c = w.firstElementChild, r = w.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+if (r.width && r.height && (c.width !== Math.round(Math.max(320, r.width) * d) || c.height !== Math.round(Math.max(220, r.height) * d))) renderPrecipEns(false);
+}).observe(w); }
 function setPrecip(k, v) {
 STATE[k] = v;
 if (k === 'precipMode') syncUrlState();
@@ -4782,6 +4784,8 @@ layoutBadge.textContent = isBoth ? `Split Rain / Snow · ${ens.memberCount} mbrs
 const wrapEl = document.getElementById('pens-canvas-wrap');
 if (wrapEl) {
 wrapEl.className = isBoth ? 'relative w-full h-[370px] sm:h-[400px]' : 'relative w-full h-[295px] sm:h-[320px]';
+// Set the height inline so it is correct before the chart is measured.
+wrapEl.style.height = `${window.matchMedia('(min-width:640px)').matches ? (isBoth ? 400 : 320) : (isBoth ? 370 : 295)}px`;
 }
 
 const mName = STATE.ensembleModel === 'ecmwf_eps' ? 'EPS' : (STATE.ensembleModel === 'aifs_ens' ? 'AIFS' : (STATE.ensembleModel === 'gefs' ? 'GEFS' : (STATE.ensembleModel === 'weathernext2' ? 'GOOGLE' : 'Blended Ensemble')));
