@@ -4877,7 +4877,7 @@ const detRain = buildDetPrecipSeries(n, 'rain', cum);
 const detSnow = buildDetPrecipSeries(n, 'snow', cum);
 
 const allR = stRain.map(s => s.p90).concat(STATE.precipMembers && !daily ? stRain.map(s => s.max) : [], stRain.map(s => s.mean), ...detRain.map(d => d.v.filter(v => v != null)));
-const allS = stSnow.map(s => s.p90).concat(STATE.precipMembers && !daily ? stSnow.map(s => s.max) : [], stSnow.map(s => s.mean), ...detSnow.map(d => d.v.filter(v => v != null)));
+const allS = stSnow.map(s => s.p90).concat(STATE.precipMembers && !daily ? stSnow.map(s => s.max) : [], stSnow.map(s => s.mean), ...(daily ? [] : detSnow.map(d => d.v.filter(v => v != null))));
 const yMaxR = fixedAxisMax(Math.max(...allR, 0.01), 3);
 const yMaxS = fixedAxisMax(Math.max(...allS, 0.01), 4);
 
@@ -5031,7 +5031,7 @@ const accent = { snow: '#1d4ed8', rain: '#047857', liquid: '#0f766e' }[mode];
 const dec = mode === 'snow' ? 1 : 2;
 const st = buildDistSeries(ens, n, mode, cum);
 const dets = buildDetPrecipSeries(n, mode, cum);
-const all = st.map(s => s.p90).concat(STATE.precipMembers && !daily ? st.map(s => s.max) : [], st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
+const all = st.map(s => s.p90).concat(STATE.precipMembers && !daily ? st.map(s => s.max) : [], st.map(s => s.mean), ...(daily && mode === 'snow' ? [] : dets.map(d => d.v.filter(v => v != null))));
 const yMax = fixedAxisMax(Math.max(...all, 0.01), mode === 'snow' ? 4 : 3);
 const y = v => m.t + ph - Math.min(v, yMax) / yMax * ph;
 
