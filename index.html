@@ -662,7 +662,7 @@ section{max-width:100%!important}
 <h2 class="text-base sm:text-lg font-bold text-slate-900">ECMWF + GFS + RRFS + NBM | Precip Comparison [in L.E.]</h2>
 <span id="bufr-station-badge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">BUFR-Style Stacked View</span>
 </div>
-<p id="bufr-subtitle" class="text-xs text-slate-600 mt-0.5">Hourly precipitation rate, event totals, run-shift deltas &amp; phase type across ECMWF/GFS cycles plus RRFS &amp; NBM.</p>
+<p id="bufr-subtitle" class="text-xs text-slate-600 mt-0.5">Hourly precipitation rate, event totals, run-shift deltas &amp; phase type across ECMWF/GFS cycles plus NBM (RRFS in 48h/84h views).</p>
 </div></div>
 <div class="flex flex-wrap items-center gap-2 shrink-0">
 <div class="wg-seg" role="group" aria-label="BUFR forecast window">
@@ -7972,7 +7972,7 @@ function renderBufrComparison() {
   const rows = [];
   if (STATE.visibleModels?.ecmwf !== false) pushDetWithCycles('ECMWF', 'ECMWF', 'ecmwf_ifs025', STATE.snowUnits.ecmwf);
   if (STATE.visibleModels?.gfs !== false) pushDetWithCycles('GFS', 'GFS', 'gfs_seamless', STATE.snowUnits.gfs);
-  if (STATE.visibleModels?.rrfs !== false) {
+  if (STATE.visibleModels?.rrfs !== false && hoursCount <= 84) { // RRFS runs: 48h/84h views only
     pushDetWithCycles('RRFS', 'RRFS', 'ncep_rrfs_conus', STATE.snowUnits.rrfs, 1);
   }
   if (STATE.visibleModels?.nbm !== false) {
