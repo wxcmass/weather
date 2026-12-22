@@ -670,6 +670,8 @@ section{max-width:100%!important}
 <p id="bufr-subtitle" class="text-xs text-slate-600 mt-0.5">Hourly precipitation rate, event totals, run-shift deltas &amp; phase type across ECMWF/GFS cycles plus NBM (RRFS in 48h/84h views).</p>
 </div></div>
 <div class="flex flex-wrap items-center gap-2 shrink-0">
+<div style="display:flex;gap:10px;font-size:11px;color:#475569"><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:10px;height:10px;border-radius:2px;background:#22c55e"></i>Rain</span><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:10px;height:10px;border-radius:2px;background:repeating-linear-gradient(-45deg,#ec4899,#ec4899 2px,#fbcfe8 2px,#fbcfe8 4px)"></i>Mix</span><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:10px;height:10px;border-radius:2px;background:#3b82f6"></i>Snow</span></div>
+<div class="wg-seg" role="group" aria-label="Row order"><button id="btn-bufr-new" type="button" onclick="setBufrGroup(false)">Newest</button><button id="btn-bufr-model" type="button" onclick="setBufrGroup(true)">By model</button></div>
 <div class="wg-seg" role="group" aria-label="BUFR forecast window">
 <button id="btn-bufr-win-48" type="button" onclick="setBufrWindow(48)">48h</button>
 <button id="btn-bufr-win-84" type="button" onclick="setBufrWindow(84)">84h</button>
@@ -682,6 +684,7 @@ section{max-width:100%!important}
 <div class="relative mt-2 flex border border-slate-200 rounded-lg bg-white">
 <div id="bufr-label-rail" class="shrink-0 w-[144px] sm:w-[196px] rounded-l-lg bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
 <div id="bufr-scroll-wrap" class="relative flex-1 min-w-0 overflow-x-auto wx-scroll">
+<div id="bufr-guide" class="hidden" style="position:absolute;width:1px;background:#0f172a;pointer-events:none;z-index:10"></div>
 <div id="bufr-tooltip" style="max-width:calc(100% - 12px)" class="hidden pointer-events-none absolute z-20 w-64 rounded-lg bg-white/95 backdrop-blur-sm text-slate-900 border border-slate-300 p-2.5 shadow-xl text-xs font-mono"></div>
 <div class="w-full min-w-[520px]">
 <canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison with total liquid-equivalent precipitation marked above each main multi-hour precipitation event; night hours are shaded and the daylight length is shown for each date"></canvas>
@@ -690,14 +693,9 @@ section{max-width:100%!important}
 </div>
 <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 border-t border-slate-100 pt-2">
 <div class="flex flex-wrap items-center gap-3 font-semibold">
-<span class="text-slate-500 font-normal">Precip type:</span>
-<span class="inline-flex items-center gap-1 text-blue-700"><i class="w-2.5 h-2.5 rounded-[2px] bg-blue-600 inline-block"></i>Snow</span>
-<span class="inline-flex items-center gap-1 text-emerald-700"><i class="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 inline-block"></i>Rain</span>
-<span class="inline-flex items-center gap-1 text-pink-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-pink-600" style="background:repeating-linear-gradient(-45deg,#ec4899,#ec4899 2px,#fbcfe8 2px,#fbcfe8 4px)"></i>Mix / Freezing rain / Sleet</span>
 <span class="inline-flex items-center gap-1 text-slate-500"><i class="w-2.5 h-2.5 rounded-[2px] bg-slate-300 inline-block"></i>NO DATA</span>
 <span class="inline-flex items-center gap-1 text-slate-700"><i class="inline-block w-4 h-1.5 border-t-[1.5px] border-x-[1.5px] border-slate-900"></i>Event total</span>
 <span class="inline-flex items-center gap-1 text-slate-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-slate-300" style="background:rgba(100,116,139,0.11)"></i>Night</span>
-<span class="inline-flex items-center gap-1 text-amber-700"><i class="w-2 h-2 rounded-full inline-block" style="background:#f59e0b"></i>Daylight length &middot; sunrise&ndash;sunset</span>
 </div>
 <div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared hourly scale: 0–0.50 in/h L.E. · 168h window · grey hatch = NO DATA</div>
 </div>
@@ -7540,11 +7538,13 @@ const BUFR_EVENT_MIN_TOTAL = 0.10;  // smallest L.E. total (in) that gets a labe
 const BUFR_EVENT_MAX_GAP = 2;       // dry hours allowed inside one event
 const BUFR_STATE = { windowHours: 168, geom: null, _ro: null };
 function syncBufrControls() {
+  [['new', false], ['model', true]].forEach(([k, v]) => { const b = document.getElementById(`btn-bufr-${k}`); if (b) b.className = !!BUFR_STATE.group === v ? 'on' : ''; });
   BUFR_WINDOWS.forEach(h => {
     const b = document.getElementById(`btn-bufr-win-${h}`);
     if (b) b.className = BUFR_STATE.windowHours === h ? 'on' : '';
   });
 }
+function setBufrGroup(on) { BUFR_STATE.group = on; renderBufrComparison(); }
 function setBufrWindow(hrs) {
   if (!BUFR_WINDOWS.includes(hrs)) return;
   BUFR_STATE.windowHours = hrs;
@@ -8039,6 +8039,7 @@ function renderBufrComparison() {
       let diff = 0, overlap = 0;
       if (prev) cur.bars.forEach((c, k) => { const p = prev.bars[k]; if (c && p) { overlap++; diff += (c.phase ? c.val : 0) - (p.phase ? p.val : 0); } });
       cur.delta = overlap ? diff : null;
+      cur.vs = overlap ? `${prev.title} (${new Date(prev.sortTs * 1000).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}), over ${overlap} shared hours` : '';
     }
   });
 
@@ -8046,6 +8047,12 @@ function renderBufrComparison() {
   const shown = rows.filter(r => r.validCount > 0).slice(0, BUFR_MAX_ROWS);
   rows.length = 0;
   rows.push(...shown);
+  if (BUFR_STATE.group) {
+    const order = ['NBM', 'ECMWF', 'GFS', 'RRFS'];
+    rows.sort((a, b) => order.indexOf(a.modelKey) - order.indexOf(b.modelKey) || b.sortTs - a.sortTs);
+  }
+  const groupStart = i => BUFR_STATE.group && i > 0 && rows[i].modelKey !== rows[i - 1].modelKey;
+  const tzName = (new Intl.DateTimeFormat('en-US', { timeZone: STATE.tz, timeZoneName: 'short' }).formatToParts(new Date(`${timesH[0].slice(0, 10)}T12:00Z`)).find(p => p.type === 'timeZoneName') || {}).value || STATE.tz;
 
   if (!rows.length) {
     BUFR_STATE.geom = null;
@@ -8062,51 +8069,25 @@ function renderBufrComparison() {
   const evBand = 16;   // headroom at the top of each row for the event-total bracket + label
   const padTop = 32;   // date + daylight length
   const padBot = 30;   // date + sunrise-sunset times
-  const rightAxisW = 4;
+  const rightAxisW = 34;
 
   // Populate sticky left label rail
   if (rail) {
-    const accentFor = t => t.includes('ECMWF') ? '#0066ff'
-      : (t.includes('GFS') && !t.includes('GEFS')) ? '#ff6a00'
-      : t.includes('RRFS') ? '#00c853'
-      : t.includes('NBM') ? '#d946ef'
-      : '#64748b';
-    const railHeader = `<div style="height:${padTop}px" class="box-border flex items-center justify-between px-3 text-[10px] font-mono font-semibold text-slate-500 border-b border-slate-200 uppercase tracking-wider bg-slate-50"><span>Model / Cycle</span><span>Total</span></div>`;
-    const railRows = rows.map(row => {
-      const col = accentFor(row.title);
-      const isNoData = row.validCount === 0;
-      const totStr = isNoData ? '—' : `${row.total.toFixed(2)}"`;
-      let deltaHtml = '';
-      if (row.delta !== null && Number.isFinite(row.delta)) {
-        const d = row.delta;
-        if (Math.abs(d) >= 0.01) {
-          const pos = d > 0;
-          deltaHtml = `<span class="hidden sm:inline text-[9px] font-mono font-semibold tabular-nums px-1 py-px rounded border leading-none shrink-0 ${pos ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">${pos ? '+' : ''}${d.toFixed(2)}</span>`;
-        } else {
-          deltaHtml = `<span class="hidden sm:inline text-[9px] font-mono tabular-nums px-1 py-px rounded border leading-none shrink-0 bg-slate-100 text-slate-500 border-slate-200">±0.00</span>`;
-        }
-      }
-      const statusHtml = row.status
-        ? `<span class="text-[8.5px] font-mono font-medium px-1 py-px rounded leading-none shrink-0 ${isNoData ? 'bg-slate-200 text-slate-600' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${escapeHtml(row.status)}</span>`
-        : '';
-      const badge = statusHtml || deltaHtml;
-      return `<div style="height:${rowH}px" class="box-border relative pl-3 pr-2.5 border-b border-slate-200 flex flex-col justify-center gap-1 bg-white hover:bg-slate-50/90 transition-colors">
-        <span style="background:${col}" class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r"></span>
-        <div class="flex items-center justify-between gap-2 min-w-0 leading-none">
-          <span class="font-mono text-[11px] font-bold text-slate-900 truncate" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
-          <span class="font-mono text-[11px] font-bold tabular-nums text-slate-800 shrink-0">${totStr}</span>
-        </div>
-        <div class="flex items-center justify-between gap-1.5 text-[9.5px] font-mono tabular-nums leading-none min-w-0">
-          <div class="flex items-center gap-1 sm:gap-2 min-w-0 truncate">
-            <span class="text-emerald-700" title="Rain L.E."><span class="text-emerald-500/80">R</span> ${isNoData ? '—' : row.rain.toFixed(2)}</span>
-            <span class="text-blue-700" title="Snow L.E."><span class="text-blue-500/80">S</span> ${isNoData ? '—' : row.snow.toFixed(2)}</span>
-            <span class="text-pink-700" title="Mix L.E."><span class="text-pink-500/80">M</span> ${isNoData ? '—' : row.mix.toFixed(2)}</span>
-          </div>
-          ${badge}
-        </div>
+    const railHeader = `<div style="height:${padTop}px" class="box-border flex items-center px-3 text-[10px] font-mono text-slate-500 border-b border-slate-200 bg-slate-50">Model run · total</div>`;
+    const railRows = rows.map((row, i) => {
+      const num = v => v.toFixed(2);
+      const d = row.delta;
+      const change = d !== null && Number.isFinite(d)
+        ? `<span class="font-mono tabular-nums rounded border bg-slate-100 text-slate-700 border-slate-200" style="padding:0 4px;cursor:help;margin-left:auto" title="${escapeHtml('Change vs ' + row.vs)}">${Math.abs(d) < 0.01 ? '±0.00' : (d > 0 ? '▲ +' : '▼ −') + num(Math.abs(d))}</span>` : '';
+      const note = row.status
+        ? `<span class="text-slate-400" title="Hours of forecast data in this window">${escapeHtml(row.status.replace(/^(\d+)\/(\d+)h$/, '$1 of $2h'))}</span>` : '';
+      return `<div style="height:${rowH}px;${groupStart(i) ? 'box-shadow:inset 0 2px 0 #334155' : ''}" class="box-border px-3 border-b border-slate-200 flex flex-col justify-center gap-1 bg-white font-mono leading-none">
+        <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-900"><span class="truncate">${escapeHtml(row.title)}</span><span class="shrink-0">${num(row.total)}"</span></div>
+        <div class="flex items-center text-[9.5px] tabular-nums" style="justify-content:flex-start;gap:6px"><span class="text-emerald-700" title="Rain L.E.">R ${num(row.rain)}</span><span class="text-blue-700" title="Snow L.E.">S ${num(row.snow)}</span><span class="text-pink-700" title="Mix L.E.">M ${num(row.mix)}</span></div>
+        <div class="flex items-center justify-between text-[9.5px]" style="min-height:13px">${note}${change}</div>
       </div>`;
     }).join('');
-    const railFooter = `<div style="height:${padBot}px" class="box-border flex items-center px-3 text-[9.5px] font-mono text-slate-400 bg-slate-50">in L.E. (${hoursCount}h)</div>`;
+    const railFooter = `<div style="height:${padBot}px" class="box-border flex items-center px-3 text-[9.5px] font-mono text-slate-400 bg-slate-50">Times ${tzName} · in L.E.</div>`;
     rail.innerHTML = railHeader + railRows + railFooter;
   }
 
@@ -8170,37 +8151,25 @@ function renderBufrComparison() {
   ctx.textBaseline = 'middle';
   dayTicks.forEach(tk => {
     ctx.fillText(tk.lbl, tk.x + tk.w / 2, 10);
-    ctx.fillText(tk.lbl, tk.x + tk.w / 2, H - padBot + 9);
+    ctx.fillText(tk.lbl, tk.x + tk.w / 2, H - 7);
   });
 
   // Daylight for each date: sunrise/sunset model (a failure here must never break the chart)
   const sunModel = (() => { try { return _bufrSunModel(timesH); } catch (e) { console.warn('[BUFR] daylight unavailable', e); return null; } })();
-  if (sunModel) {
-    // Day length under the date at the top; sunrise-sunset clock times under the date at the bottom (as width allows)
-    ctx.save();
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 8.5px "JetBrains Mono", monospace';
-    dayTicks.forEach(tk => {
-      const s = sunModel.byDate.get(tk.iso);
-      if (!s || !tk.lbl || tk.w < 22) return;
-      const cx = tk.x + tk.w / 2;
-      if (tk.w >= 40) {
-        const tw = ctx.measureText(s.durTxt).width, x0 = cx - (tw + 8) / 2;
-        ctx.fillStyle = '#f59e0b';
-        ctx.beginPath(); ctx.arc(x0 + 2.5, 23, 2.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#b45309'; ctx.textAlign = 'left';
-        ctx.fillText(s.durTxt, x0 + 8, 23);
-      } else {
-        ctx.fillStyle = '#b45309'; ctx.textAlign = 'center';
-        ctx.fillText(s.durShort, cx, 23);
-      }
-      if (tk.w >= 66 && s.spanTxt) {
-        ctx.fillStyle = '#b45309'; ctx.textAlign = 'center';
-        ctx.fillText(s.spanTxt, cx, H - 8);
-      }
-    });
-    ctx.restore();
-  }
+  // 00 / 12 local-hour ticks, top and bottom
+  const colT = plotW / Math.max(1, hoursCount);
+  const noon = [];
+  ctx.font = '600 8.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#64748b';
+  timesH.forEach((t, i) => {
+    const hr = t.slice(11, 13);
+    if (hr !== '00' && hr !== '12') return;
+    const x = leftPad + i * colT;
+    if (hr === '12') noon.push(x);
+    ctx.fillRect(x, padTop - 4, 1, 4);
+    ctx.fillRect(x, H - padBot, 1, 4);
+    if (colT * 12 >= 13) [22, H - padBot + 11].forEach(y => ctx.fillText(hr, Math.max(x, leftPad + 5), y));
+  });
 
   const tiles = bufrPatternTiles();
   const noDataPat = ctx.createPattern(tiles.hatch, 'repeat');
@@ -8239,6 +8208,16 @@ function renderBufrComparison() {
         ctx.beginPath(); ctx.moveTo(tk.x, ry); ctx.lineTo(tk.x, ry + rowH); ctx.stroke();
       }
     });
+
+    ctx.fillStyle = '#e2e8f0';
+    noon.forEach(x => ctx.fillRect(x, ry, 1, rowH));
+    if (rIdx === 0) {   // one shared rate scale for every row
+      ctx.save();
+      ctx.fillStyle = '#334155'; ctx.textAlign = 'left';
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      [[yMax.toFixed(2), yZero - innerH], ['in/hr', yZero - innerH + 10], ['0', yZero - 3]].forEach(([t, y]) => ctx.fillText(t, leftPad + plotW + 4, y));
+      ctx.restore();
+    }
 
     const totalCols = Math.max(1, hoursCount);
     const colW = plotW / totalCols;
@@ -8300,11 +8279,12 @@ function renderBufrComparison() {
     ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 1;
     ctx.strokeRect(leftPad, ry, plotW, rowH);
+    if (groupStart(rIdx)) { ctx.fillStyle = '#334155'; ctx.fillRect(leftPad, ry, plotW, 2); }
   });
 
   // Save geometry for hover tooltip and reset cached hover cell key on redraw
   BUFR_STATE.lastKey = '';
-  BUFR_STATE.geom = { W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount, sun: sunModel };
+  BUFR_STATE.geom = { tzName, W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount, sun: sunModel };
 
   // Bind hover tooltip clamped to scroll container viewport
   if (!canvas.dataset.bound) {
@@ -8328,6 +8308,7 @@ function renderBufrComparison() {
         if (mx < g.leftColW || mx > g.leftColW + g.plotW || rowIdx < 0 || rowIdx >= g.rows.length) {
           BUFR_STATE.lastKey = '';
           tip.classList.add('hidden');
+          document.getElementById('bufr-guide').classList.add('hidden');
           return;
         }
         const row = g.rows[rowIdx];
@@ -8343,7 +8324,7 @@ function renderBufrComparison() {
           const sd = g.sun && g.timesH[colIdx] ? g.sun.byDate.get(g.timesH[colIdx].slice(0, 10)) : null;
           const sunLine = sd ? `<div class="text-amber-700 mb-1">${g.sun.isDay(colIdx + 0.5) ? 'Daylight hour' : 'Night hour'} · day length <b>${sd.durTxt}</b><br>${sd.polar === 'day' ? 'Sun up all day' : sd.polar === 'night' ? 'Sun stays down' : `Sunrise ${sd.riseTxt} · Sunset ${sd.setTxt}`}</div>` : '';
           tip.innerHTML = `<div class="font-bold text-slate-900 border-b border-slate-200 pb-1 mb-1">${escapeHtml(row.title)}</div>
-            <div class="text-slate-600 mb-1">${timeLbl}</div>
+            <div class="text-slate-600 mb-1">${timeLbl} ${g.tzName}</div>
             ${sunLine}
             ${b === null ? '<div class="text-slate-500 font-semibold">NO DATA (beyond horizon / missing)</div>' :
               `<div>Rate: <b>${b.val.toFixed(2)}"/h</b></div>
@@ -8351,6 +8332,9 @@ function renderBufrComparison() {
                ${ev ? `<div class="text-slate-600 mt-0.5">Event: <b class="text-slate-900">${ev.total.toFixed(2)}"</b> over ${ev.hours}h</div>` : ''}`}`;
         }
         tip.classList.remove('hidden');
+        const guide = document.getElementById('bufr-guide');
+        guide.style.cssText += `;left:${g.leftColW + (colIdx + 0.5) * g.plotW / totalCols}px;top:${g.padTop}px;height:${g.rows.length * g.rowH}px`;
+        guide.classList.remove('hidden');
         const tipW = tip.offsetWidth || 256;
         const visLeft = sw ? sw.scrollLeft : 0;
         const visRight = sw ? (sw.scrollLeft + sw.clientWidth) : r.width;
@@ -8366,6 +8350,7 @@ function renderBufrComparison() {
       BUFR_STATE.lastKey = '';
       const tip = document.getElementById('bufr-tooltip');
       if (tip) tip.classList.add('hidden');
+      document.getElementById('bufr-guide')?.classList.add('hidden');
     };
     // Pointer events cover mouse, pen and touch (tap a bar to read it; tap elsewhere to dismiss)
     canvas.addEventListener('pointermove', onPoint, { passive: true });
