@@ -4542,6 +4542,7 @@ ctx.save();
 byModel.dots.forEach(d => {
 if (d.v <= 0.001 || d.v > byModel.yMax) return;
 const jit = (((d.k * 7919) % 97) / 97 - 0.5) * byModel.spread;
+ctx.globalAlpha = 0.45;
 ctx.fillStyle = d.col;
 ctx.beginPath();
 ctx.arc(cx + jit, yFn(d.v), 2, 0, Math.PI * 2);
@@ -4566,6 +4567,18 @@ ctx.save();
 ctx.strokeStyle = `rgba(${rgb},0.92)`;
 ctx.lineWidth = 1.6;
 ctx.lineCap = 'round';
+if (byModel) {
+// Daily views: see-through 10-90% band and narrow 25-75% box, as in Daily New Snowfall
+const bandW = Math.min(26, byModel.spread), iqrW = bandW * 0.54;
+const bar = (lo, hi, w, fill, line, minH) => {
+const h = Math.max(minH, yFn(lo) - yFn(hi));
+ctx.fillStyle = fill; ctx.strokeStyle = line; ctx.lineWidth = 1;
+ctx.beginPath(); ctx.rect(cx - w / 2, yFn(lo) - h, w, h); ctx.fill(); ctx.stroke();
+};
+if (s.p90 >= 0.004) bar(s.p10, s.p90, bandW, `rgba(${rgb},0.08)`, `rgba(${rgb},0.45)`, 3);
+if (s.p75 >= 0.004) bar(s.p25, s.p75, iqrW, 'rgba(148,163,184,0.28)', '#0f172a', 5);
+if (s.med >= 0.004) { ctx.fillStyle = '#0f172a'; ctx.fillRect(cx - iqrW / 2, yFn(s.med) - 1, iqrW, 2); }
+} else {
 ctx.beginPath();
 ctx.moveTo(cx, yFn(s.p75)); ctx.lineTo(cx, yFn(s.p90));
 ctx.moveTo(cx - cp, yFn(s.p90)); ctx.lineTo(cx + cp, yFn(s.p90));
@@ -4592,6 +4605,8 @@ ctx.beginPath();
 ctx.moveTo(cx - bw / 2 + 0.5, yFn(s.med));
 ctx.lineTo(cx + bw / 2 - 0.5, yFn(s.med));
 ctx.stroke();
+
+}
 
 // Mean diamond
 const ym = yFn(s.mean);
@@ -4739,10 +4754,18 @@ seg('precipCum', [[false, 'Daily'], [true, 'Running total']], cum) +
 
 const isBoth = mode === 'both';
 const mKey = document.getElementById('pens-mkey');
-if (mKey) mKey.innerHTML = mode === 'rain' && !cum
+if (mKey) mKey.innerHTML = !cum
 ? 'Members ' + SSN_SRC.filter(q => STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel).map(q => `<span class="inline-flex items-center gap-1"><i class="w-1.5 h-1.5 rounded-full inline-block" style="background:${q.col}"></i>${q.s}</span>`).join('')
 : '<span class="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block"></span>Members';
 const bothKey = document.getElementById('pens-both-key');
+document.querySelectorAll('#pens-legend > div:first-child > span').forEach((el, i) => {
+if (i > 1) return;
+const tint = { rain: '22,163,74', snow: '37,99,235', liquid: '13,148,136' }[mode] || '100,116,139';
+if (el.dataset.orig === undefined) el.dataset.orig = el.innerHTML;
+el.innerHTML = !cum
+? (i === 0 ? '<span class="w-2 h-3.5 bg-slate-300/50 border border-slate-800 inline-block"></span>25–75% IQR' : `<span class="w-3 h-3.5 inline-block" style="background:rgba(${tint},0.08);border:1px solid rgba(${tint},0.55)"></span>10–90%`)
+: el.dataset.orig;
+});
 if (bothKey) bothKey.classList.toggle('hidden', !isBoth);
 
 const layoutBadge = document.getElementById('pens-layout-badge');
@@ -4809,6 +4832,43 @@ const drawPeakCallout = (arr, yFn, topY, labelColor, dec, minThreshold) => {
   x.restore();
 };
 
+// Daily views (all four options): model-coloured members, see-through bars, "+N" bubbles
+const daily = !cum;
+const dailySrcs = daily ? SSN_SRC.filter(q => (STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel) && STATE.ensembleData[q.key]?.dates) : [];
+const dayModel = (i, metric, yMax) => {
+if (!daily) return null;
+const dots = []; let k = 0;
+dailySrcs.forEach(q => {
+const e = STATE.ensembleData[q.key], di = e.dates.indexOf(days[i].date);
+const S = e.snowM?.[di] || [], R = e.rainM?.[di] || [];
+for (let j = 0; j < Math.max(S.length, R.length); j++, k++) {
+const hi = e.maxM?.[di]?.[j], lo = e.minM?.[di]?.[j];
+const t = (hi != null && lo != null) ? (Number(hi) + Number(lo)) / 2 : (hi ?? lo ?? null);
+const v = metric === 'snow' ? S[j] : metric === 'rain' ? R[j] : (S[j] == null && R[j] == null ? null : liquidEqIn(R[j], S[j], t));
+if (v != null && Number.isFinite(Number(v))) dots.push({ v: Number(v), col: q.col, k });
+}
+});
+return { dots, yMax, spread: cw * 0.64 };
+};
+const drawOverBubble = (i, byModel, top, badgeRight = 0) => {
+if (!byModel || !STATE.precipMembers) return;
+const over = byModel.dots.filter(d => d.v > byModel.yMax).length;
+if (!over) return;
+x.save();
+x.font = '600 9.5px "JetBrains Mono", monospace';
+x.textAlign = 'center';
+x.textBaseline = 'middle';
+const txt = `+${over}`, tw = Math.max(20, x.measureText(txt).width + 8), cx = m.l + (i + 0.5) * cw, hot = STATE.precipHoverIdx === i;
+const by = top + (cx - tw / 2 < badgeRight ? 26 : 3);
+x.fillStyle = hot ? '#0f172a' : '#f1f5f9';
+x.strokeStyle = hot ? '#0f172a' : '#cbd5e1';
+x.lineWidth = 1;
+x.beginPath(); x.roundRect(cx - tw / 2, by, tw, 15, 3); x.fill(); x.stroke();
+x.fillStyle = hot ? '#ffffff' : '#334155';
+x.fillText(txt, cx, by + 8);
+x.restore();
+};
+
 if (isBoth) {
 const stRain = buildDistSeries(ens, n, 'rain', cum);
 const stSnow = buildDistSeries(ens, n, 'snow', cum);
@@ -4816,8 +4876,8 @@ const stLiq = buildDistSeries(ens, n, 'liquid', cum);
 const detRain = buildDetPrecipSeries(n, 'rain', cum);
 const detSnow = buildDetPrecipSeries(n, 'snow', cum);
 
-const allR = stRain.map(s => s.p90).concat(STATE.precipMembers ? stRain.map(s => s.max) : [], stRain.map(s => s.mean), ...detRain.map(d => d.v.filter(v => v != null)));
-const allS = stSnow.map(s => s.p90).concat(STATE.precipMembers ? stSnow.map(s => s.max) : [], stSnow.map(s => s.mean), ...detSnow.map(d => d.v.filter(v => v != null)));
+const allR = stRain.map(s => s.p90).concat(STATE.precipMembers && !daily ? stRain.map(s => s.max) : [], stRain.map(s => s.mean), ...detRain.map(d => d.v.filter(v => v != null)));
+const allS = stSnow.map(s => s.p90).concat(STATE.precipMembers && !daily ? stSnow.map(s => s.max) : [], stSnow.map(s => s.mean), ...detSnow.map(d => d.v.filter(v => v != null)));
 const yMaxR = fixedAxisMax(Math.max(...allR, 0.01), 3);
 const yMaxS = fixedAxisMax(Math.max(...allS, 0.01), 4);
 
@@ -4918,21 +4978,29 @@ x.textAlign = 'left';
 x.textBaseline = 'middle';
 x.fillText(text, bx + 16, by + 9);
 x.restore();
+return bx + tw;
 };
-drawTrackBadge(m.l + 7, topY + 6, cum ? 'CUMULATIVE RAIN [in]' : 'DAILY RAIN [in]', '#16a34a', 'rgba(236, 253, 245, 0.94)', '#065f46', '#a7f3d0');
-drawTrackBadge(m.l + 7, botY + 6, cum ? 'CUMULATIVE SNOWFALL [in]' : 'DAILY SNOWFALL [in]', '#2563eb', 'rgba(239, 246, 255, 0.94)', '#1e40af', '#bfdbfe');
+const badgeR = drawTrackBadge(m.l + 7, topY + 6, cum ? 'CUMULATIVE RAIN [in]' : 'DAILY RAIN [in]', '#16a34a', 'rgba(236, 253, 245, 0.94)', '#065f46', '#a7f3d0');
+const badgeS = drawTrackBadge(m.l + 7, botY + 6, cum ? 'CUMULATIVE SNOWFALL [in]' : 'DAILY SNOWFALL [in]', '#2563eb', 'rgba(239, 246, 255, 0.94)', '#1e40af', '#bfdbfe');
 
 const bw = Math.min(22, Math.max(8, cw * 0.44));
+const bmR = [], bmS = [];
 for (let i = 0; i < n; i++) {
 const cx = m.l + (i + 0.5) * cw;
-drawWhiskerColumn(x, cx, bw, '22,163,74', stRain[i], yR, STATE.precipMembers);
-drawWhiskerColumn(x, cx, bw, '37,99,235', stSnow[i], yS, STATE.precipMembers);
+bmR[i] = dayModel(i, 'rain', yMaxR);
+bmS[i] = dayModel(i, 'snow', yMaxS);
+drawWhiskerColumn(x, cx, bw, '22,163,74', stRain[i], yR, STATE.precipMembers, bmR[i]);
+drawWhiskerColumn(x, cx, bw, '37,99,235', stSnow[i], yS, STATE.precipMembers, bmS[i]);
 drawDetMarkers(x, detRain, i, cx, bw, yR);
 drawDetMarkers(x, detSnow, i, cx, bw, yS);
 }
 
-drawPeakCallout(stRain, yR, topY, '#047857', 2, 0.25);
-drawPeakCallout(stSnow, yS, botY, '#1d4ed8', 1, 0.5);
+drawPeakCallout(stRain, yR, daily ? topY + 18 : topY, '#047857', 2, 0.25);
+drawPeakCallout(stSnow, yS, daily ? botY + 18 : botY, '#1d4ed8', 1, 0.5);
+for (let i = 0; i < n; i++) {
+drawOverBubble(i, bmR[i], topY, badgeR);
+drawOverBubble(i, bmS[i], botY, badgeS);
+}
 
 x.strokeStyle = '#cbd5e1';
 x.lineWidth = 1.1;
@@ -4963,10 +5031,7 @@ const accent = { snow: '#1d4ed8', rain: '#047857', liquid: '#0f766e' }[mode];
 const dec = mode === 'snow' ? 1 : 2;
 const st = buildDistSeries(ens, n, mode, cum);
 const dets = buildDetPrecipSeries(n, mode, cum);
-const dailyRain = mode === 'rain' && !cum;
-// Daily Rain: axis ignores member maxima, so the Members toggle never rescales it.
-const rainSrcs = dailyRain ? SSN_SRC.filter(q => (STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel) && STATE.ensembleData[q.key]?.rainM) : [];
-const all = st.map(s => s.p90).concat(STATE.precipMembers && !dailyRain ? st.map(s => s.max) : [], st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
+const all = st.map(s => s.p90).concat(STATE.precipMembers && !daily ? st.map(s => s.max) : [], st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
 const yMax = fixedAxisMax(Math.max(...all, 0.01), mode === 'snow' ? 4 : 3);
 const y = v => m.t + ph - Math.min(v, yMax) / yMax * ph;
 
@@ -5012,39 +5077,12 @@ x.fillText(v.toFixed(1) + '"', m.l - 7, y(v));
 const bw = Math.min(24, Math.max(8, cw * 0.44));
 st.forEach((s, i) => {
 const cx = m.l + (i + 0.5) * cw;
-let byModel = null;
-if (dailyRain) {
-const dots = []; let k = 0;
-rainSrcs.forEach(q => {
-const e = STATE.ensembleData[q.key], di = e.dates.indexOf(days[i].date);
-(e.rainM[di] || []).forEach(v => { if (v != null && Number.isFinite(Number(v))) dots.push({ v: Number(v), col: q.col, k }); k++; });
-});
-byModel = { dots, yMax, spread: cw * 0.64 };
-}
-drawWhiskerColumn(x, cx, bw, rgb, s, y, STATE.precipMembers, byModel);
+drawWhiskerColumn(x, cx, bw, rgb, s, y, STATE.precipMembers, dayModel(i, mode, yMax));
 drawDetMarkers(x, dets, i, cx, bw, y);
 });
-drawPeakCallout(st, y, dailyRain ? m.t + 18 : m.t, accent, dec, mode === 'snow' ? 0.5 : 0.25);
+drawPeakCallout(st, y, daily ? m.t + 18 : m.t, accent, dec, mode === 'snow' ? 0.5 : 0.25);
 
-// "+N" bubble for members above the top of the Daily Rain axis
-if (dailyRain && STATE.precipMembers) {
-x.save();
-x.font = '600 9.5px "JetBrains Mono", monospace';
-x.textAlign = 'center';
-x.textBaseline = 'middle';
-st.forEach((_, i) => {
-const over = rainSrcs.reduce((a, q) => { const e = STATE.ensembleData[q.key]; return a + (e.rainM[e.dates.indexOf(days[i].date)] || []).filter(v => v != null && Number(v) > yMax).length; }, 0);
-if (!over) return;
-const txt = `+${over}`, tw = Math.max(20, x.measureText(txt).width + 8), cx = m.l + (i + 0.5) * cw, hot = STATE.precipHoverIdx === i;
-x.fillStyle = hot ? '#0f172a' : '#f1f5f9';
-x.strokeStyle = hot ? '#0f172a' : '#cbd5e1';
-x.lineWidth = 1;
-x.beginPath(); x.roundRect(cx - tw / 2, m.t + 3, tw, 15, 3); x.fill(); x.stroke();
-x.fillStyle = hot ? '#ffffff' : '#334155';
-x.fillText(txt, cx, m.t + 11);
-});
-x.restore();
-}
+st.forEach((_, i) => drawOverBubble(i, dayModel(i, mode, yMax), m.t));
 
 x.strokeStyle = '#cbd5e1'; x.lineWidth = 1.1; x.strokeRect(m.l, m.t, pw, ph);
 
