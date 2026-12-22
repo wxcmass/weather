@@ -173,6 +173,8 @@ input[type="range"].wx-scrubber::-moz-range-thumb{width:16px;height:16px;border-
 #ssn-daily .ssn-thr.m span{color:#0369a1;background:#f0f9ff;border-color:#bae6fd}
 #ssn-daily .ssn-day{border-right:1px solid #eef2f7}
 #ssn-daily .ssn-day.dry .ssn-md{opacity:.3}
+#ssn-daily .ssn-head>div:first-child{display:none}
+#ssn-daily.no-mem .ssn-md,#ssn-daily.no-mem .ssn-over{display:none}
 #ssn-daily .ssn-band{width:26px}
 #ssn-daily .ssn-iqr{width:14px}
 #ssn-daily .ssn-dry{position:absolute;left:50%;bottom:0;width:16px;height:3px;transform:translateX(-50%);border-radius:2px 2px 0 0;background:#cbd5e1;z-index:3}
@@ -705,7 +707,7 @@ html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb{border:0;border-radi
 <div class="flex items-start gap-2.5 min-w-0">
 <div class="min-w-0">
 <div class="flex flex-wrap items-center gap-2">
-<h2 id="pens-title" class="text-base sm:text-lg font-bold text-slate-900">Blended EPS+AIFS+GEFS+GOOGLE | Daily Rain &amp; Snowfall [in]</h2>
+<h2 id="pens-title" class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily Rain &amp; Snowfall [in]</h2>
 <span id="pens-layout-badge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Split Rain / Snow</span>
 </div>
 <p id="pens-sub" class="text-xs text-slate-600 mt-0.5"></p>
@@ -752,7 +754,7 @@ html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb{border:0;border-radi
 </section>
 
 
-<section id="ssn-daily" class="ssn-sec rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Blended daily new snowfall"></section>
+
 
 <!-- Beeswarm: member snowfall spread (its own element) -->
 <section id="ssn-swarm" class="ssn-sec empty:hidden rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="Ensemble member snowfall spread"></section>
@@ -986,7 +988,7 @@ activeFetch: false, fetchGeneration: 0, fetchController: null, obsController: nu
 horizon: 15, hourlyCollapsed: false, showWindLayer: true, showHourlyModels: true,
 hourlyZoomHours: 84, hourlyCumMode: 'liquid', hourlyFocusRange: null,
 visibleModels: { ecmwf: true, gfs: true, rrfs: true, nbm: true },
-ensembleModel: 'blended', ensembleTempMode: 'high', showDetOverlay: true, precipMode: 'both', precipCum: false, precipMembers: false,
+ensembleModel: 'blended', ensembleTempMode: 'high', showDetOverlay: true, precipMode: 'both', precipCum: false, precipMembers: true,
 hoverDayIdx: null, precipHoverIdx: null, hourlyHoverIdx: null, hourlyTraceCache: null, meteogramGeometry: null, precipGeometry: null, rrfsAvailable: false, rrfs84hUsed: false, nbmAvailable: false, nwsAvailable: false, nwsOffice: null, nwsData: null, nwsCache: {},
 rawData: null, kfitObs: null, modelRunsMeta: {}, runShiftComparison: null,
 activeAlerts: [], dismissedAlertIds: new Set(), _alertAutoTimers: {}, _alertReappearTimers: {}, _alertHoveredIds: new Set(), activeAlertModalIdx: 0,
@@ -4778,7 +4780,7 @@ if (wrapEl) {
 wrapEl.className = isBoth ? 'relative w-full h-[370px] sm:h-[400px]' : 'relative w-full h-[295px] sm:h-[320px]';
 }
 
-const mName = STATE.ensembleModel === 'ecmwf_eps' ? 'EPS' : (STATE.ensembleModel === 'aifs_ens' ? 'AIFS' : (STATE.ensembleModel === 'gefs' ? 'GEFS' : (STATE.ensembleModel === 'weathernext2' ? 'GOOGLE' : 'Blended EPS+AIFS+GEFS+GOOGLE')));
+const mName = STATE.ensembleModel === 'ecmwf_eps' ? 'EPS' : (STATE.ensembleModel === 'aifs_ens' ? 'AIFS' : (STATE.ensembleModel === 'gefs' ? 'GEFS' : (STATE.ensembleModel === 'weathernext2' ? 'GOOGLE' : 'Blended Ensemble')));
 const modeTitle = {
 both: 'Rain & Snowfall',
 liquid: 'Total Liquid (rain + snow water)',
@@ -4790,6 +4792,7 @@ const _pensSub = document.getElementById('pens-sub'); if (_pensSub) _pensSub.tex
 
 { const _ps = document.getElementById('pens-summary'); if (_ps && _ps.innerHTML) _ps.innerHTML = ''; }
 if (rebuildStrip) renderEnsembleModelComparison(nTot);
+
 
 const rect = cv.parentElement.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
 const W = Math.max(320, rect.width), H = Math.max(220, rect.height);
@@ -5087,13 +5090,14 @@ st.forEach((_, i) => drawOverBubble(i, dayModel(i, mode, yMax), m.t));
 x.strokeStyle = '#cbd5e1'; x.lineWidth = 1.1; x.strokeRect(m.l, m.t, pw, ph);
 
 if (rebuildStrip) {
-const th = mode === 'snow' ? (cum ? [1, 3] : [0.25, 1]) : (cum ? [0.5, 1] : [0.1, 0.5]);
+const th = mode === 'snow' ? (cum ? [1, 3] : [0.25, 0.5, 1]) : (cum ? [0.5, 1] : [0.1, 0.5]);
 const fr = (s, t) => s.v.length ? s.v.filter(v => v >= t).length / s.v.length : 0;
 const row = (lab, f) => `<div class="relative border-b border-slate-200 last:border-b-0" style="padding-left:${m.l}px;padding-right:${m.r}px"><span style="width:${m.l}px" class="absolute left-0 inset-y-0 flex items-center justify-end pr-2 text-[9px] font-bold text-slate-500 whitespace-nowrap">${lab}</span><div class="grid border-x border-slate-200" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${st.map(f).join('')}</div></div>`;
 const cell = (i, a, txt, bold = false) => `<div data-pday-idx="${i}" data-role="val" class="pens-strip-col text-center py-1.5 font-mono ${bold ? 'font-bold' : 'font-medium'} text-[10px] sm:text-[11px] border-r last:border-r-0 border-slate-200/80 cursor-pointer ${STATE.precipHoverIdx === i ? 'ring-2 ring-inset ring-sky-600' : ''}" style="background:rgba(${rgb},${a.toFixed(2)});color:${a < 0.58 ? '#0f172a' : '#ffffff'}">${txt}</div>`;
 const _pensStripS = document.getElementById('pens-strip'); if (_pensStripS) _pensStripS.innerHTML =
 row('', (s, i) => `<div data-pday-idx="${i}" class="pens-strip-col text-center py-1.5 border-r last:border-r-0 border-slate-200 cursor-pointer ${STATE.precipHoverIdx === i ? 'bg-sky-100' : (i % 2 === 1 ? 'bg-slate-50' : 'bg-white')}"><span class="block text-[10px] font-bold text-slate-900 leading-tight">${formatShortMonthDay(days[i].date)}</span><span class="block text-[9.5px] font-medium text-slate-500 leading-tight">${formatWeekdayShort(days[i].date)}</span></div>`) +
 row('Mean', (s, i) => cell(i, s.mean < 0.005 ? 0.02 : Math.min(0.75, 0.07 + s.mean / yMax * 1.1), s.mean.toFixed(dec), s.mean >= (mode === 'snow' ? 0.5 : 0.1))) +
+(mode === 'snow' && !cum ? row('P90', (s, i) => cell(i, s.p90 < 0.005 ? 0.02 : Math.min(0.75, 0.07 + s.p90 / yMax * 1.1), s.p90.toFixed(dec))) : '') +
 th.map(t => row(`≥${t}"`, (s, i) => cell(i, fr(s, t) < 0.02 ? 0.02 : 0.05 + 0.65 * fr(s, t), Math.round(fr(s, t) * 100) + '%'))).join('');
 }
 }
@@ -5529,8 +5533,8 @@ const ssnGE = (a, t) => a.filter(v => v >= t - 1e-9).length;
 const ssnRunZ = key => { const e = STATE.modelRunsMeta && STATE.modelRunsMeta[key]; return (e && e.init) ? String(new Date(e.init * 1000).getUTCHours()).padStart(2, '0') + 'Z' : ''; };
 const ssnRunTag = (key, light) => { const z = ssnRunZ(key); return z ? (light ? ` <span class="ssn-mono text-[10px] font-normal text-slate-400">${z}</span>` : ` ${z}`) : ''; };
 
-function ssnBuild(nDays = 15) {
-  const E = STATE.ensembleData || {}, srcs = SSN_SRC.filter(s => E[s.key] && E[s.key].snowM && E[s.key].dates).map(s => Object.assign({ ens: E[s.key] }, s));
+function ssnBuild(nDays = 15, only = null) {
+  const E = STATE.ensembleData || {}, srcs = SSN_SRC.filter(s => (!only || s.key === only) && E[s.key] && E[s.key].snowM && E[s.key].dates).map(s => Object.assign({ ens: E[s.key] }, s));
   if (!srcs.length || !STATE.rawData) return null;
   const dates = Array.from(new Set(srcs.flatMap(s => s.ens.dates))).sort().slice(0, nDays), n = dates.length, members = [];
   const num = v => (v == null || !Number.isFinite(+v)) ? null : +v;
@@ -5791,7 +5795,10 @@ function ssnPreview(i) {
 function ssnDaily() {
   const root = document.getElementById('ssn-daily'); if (!root) return;
   if (!SSN.M) { try { SSN.M = ssnBuild(); } catch (e) { SSN.M = null; } }
-  const M = SSN.M, active = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.day;
+  let M = null;
+try { M = ssnBuild(Math.min(15, Math.max(1, STATE.horizon || 15)), STATE.ensembleModel === 'blended' ? null : STATE.ensembleModel); } catch (e) { console.error('Daily snowfall build failed', e); }
+root.classList.toggle('no-mem', !STATE.precipMembers);
+const active = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.day;
   if (!M) { root.innerHTML = '<h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily New Snowfall [in]</h2><p class="ssn-sub">Ensemble data unavailable.</p>'; return; }
   const days = ssnDayStats(M), N = M.members.length; let pk = 0; days.forEach((x, i) => { if (x.mean > days[pk].mean) pk = i; });
   if (SSN.lock != null && (SSN.lock < 0 || SSN.lock >= days.length)) SSN.lock = null;
