@@ -721,7 +721,7 @@ html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb{border:0;border-radi
 <span class="inline-flex items-center gap-1.5"><span class="inline-flex flex-col items-center justify-between h-3.5 w-3"><span class="w-2.5 h-[1.5px] bg-slate-600"></span><span class="w-[1.5px] h-full bg-slate-600"></span><span class="w-2.5 h-[1.5px] bg-slate-600"></span></span>10–90%</span>
 <span class="inline-flex items-center gap-1.5"><span class="w-3 h-[2px] bg-slate-950 rounded-full inline-block"></span>Median</span>
 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rotate-45 bg-white border-[1.5px] border-slate-950 inline-block"></span>Mean</span>
-<span class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block"></span>Members</span>
+<span id="pens-mkey" class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block"></span>Members</span>
 <span id="pens-both-key" class="inline-flex items-center gap-2.5 pl-2.5 border-l border-slate-200">
 <span class="inline-flex items-center gap-1 text-emerald-700 font-semibold"><i class="w-2.5 h-2.5 rounded-[3px] bg-emerald-500/30 border border-emerald-700 inline-block"></i>Top: Rain</span>
 <span class="inline-flex items-center gap-1 text-blue-700 font-semibold"><i class="w-2.5 h-2.5 rounded-[3px] bg-blue-500/30 border border-blue-700 inline-block"></i>Bottom: Snow</span>
@@ -4522,7 +4522,7 @@ return x;
 });
 }
 
-function drawWhiskerColumn(ctx, cx, bw, rgb, s, yFn, showMembers) {
+function drawWhiskerColumn(ctx, cx, bw, rgb, s, yFn, showMembers, byModel) {
 const y0 = yFn(0);
 if (s.p90 <= 0.001 && s.mean <= 0.001 && s.max <= 0.001) {
 ctx.save();
@@ -4537,7 +4537,18 @@ ctx.restore();
 return;
 }
 
-if (showMembers) {
+if (showMembers && byModel) {
+ctx.save();
+byModel.dots.forEach(d => {
+if (d.v <= 0.001 || d.v > byModel.yMax) return;
+const jit = (((d.k * 7919) % 97) / 97 - 0.5) * byModel.spread;
+ctx.fillStyle = d.col;
+ctx.beginPath();
+ctx.arc(cx + jit, yFn(d.v), 2, 0, Math.PI * 2);
+ctx.fill();
+});
+ctx.restore();
+} else if (showMembers) {
 ctx.save();
 ctx.fillStyle = `rgba(${rgb},0.32)`;
 s.v.forEach((val, j) => {
@@ -4727,6 +4738,10 @@ seg('precipCum', [[false, 'Daily'], [true, 'Running total']], cum) +
 `<button type="button" onclick="setPrecip('precipMembers',${!STATE.precipMembers})" class="pens-chip-toggle ${STATE.precipMembers ? 'on' : ''}"><i></i><span>Members: ${STATE.precipMembers ? 'ON' : 'OFF'}</span></button>`;
 
 const isBoth = mode === 'both';
+const mKey = document.getElementById('pens-mkey');
+if (mKey) mKey.innerHTML = mode === 'rain' && !cum
+? 'Members ' + SSN_SRC.filter(q => STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel).map(q => `<span class="inline-flex items-center gap-1"><i class="w-1.5 h-1.5 rounded-full inline-block" style="background:${q.col}"></i>${q.s}</span>`).join('')
+: '<span class="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block"></span>Members';
 const bothKey = document.getElementById('pens-both-key');
 if (bothKey) bothKey.classList.toggle('hidden', !isBoth);
 
@@ -4948,7 +4963,10 @@ const accent = { snow: '#1d4ed8', rain: '#047857', liquid: '#0f766e' }[mode];
 const dec = mode === 'snow' ? 1 : 2;
 const st = buildDistSeries(ens, n, mode, cum);
 const dets = buildDetPrecipSeries(n, mode, cum);
-const all = st.map(s => s.p90).concat(STATE.precipMembers ? st.map(s => s.max) : [], st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
+const dailyRain = mode === 'rain' && !cum;
+// Daily Rain: axis ignores member maxima, so the Members toggle never rescales it.
+const rainSrcs = dailyRain ? SSN_SRC.filter(q => (STATE.ensembleModel === 'blended' || q.key === STATE.ensembleModel) && STATE.ensembleData[q.key]?.rainM) : [];
+const all = st.map(s => s.p90).concat(STATE.precipMembers && !dailyRain ? st.map(s => s.max) : [], st.map(s => s.mean), ...dets.map(d => d.v.filter(v => v != null)));
 const yMax = fixedAxisMax(Math.max(...all, 0.01), mode === 'snow' ? 4 : 3);
 const y = v => m.t + ph - Math.min(v, yMax) / yMax * ph;
 
@@ -4994,10 +5012,39 @@ x.fillText(v.toFixed(1) + '"', m.l - 7, y(v));
 const bw = Math.min(24, Math.max(8, cw * 0.44));
 st.forEach((s, i) => {
 const cx = m.l + (i + 0.5) * cw;
-drawWhiskerColumn(x, cx, bw, rgb, s, y, STATE.precipMembers);
+let byModel = null;
+if (dailyRain) {
+const dots = []; let k = 0;
+rainSrcs.forEach(q => {
+const e = STATE.ensembleData[q.key], di = e.dates.indexOf(days[i].date);
+(e.rainM[di] || []).forEach(v => { if (v != null && Number.isFinite(Number(v))) dots.push({ v: Number(v), col: q.col, k }); k++; });
+});
+byModel = { dots, yMax, spread: cw * 0.64 };
+}
+drawWhiskerColumn(x, cx, bw, rgb, s, y, STATE.precipMembers, byModel);
 drawDetMarkers(x, dets, i, cx, bw, y);
 });
-drawPeakCallout(st, y, m.t, accent, dec, mode === 'snow' ? 0.5 : 0.25);
+drawPeakCallout(st, y, dailyRain ? m.t + 18 : m.t, accent, dec, mode === 'snow' ? 0.5 : 0.25);
+
+// "+N" bubble for members above the top of the Daily Rain axis
+if (dailyRain && STATE.precipMembers) {
+x.save();
+x.font = '600 9.5px "JetBrains Mono", monospace';
+x.textAlign = 'center';
+x.textBaseline = 'middle';
+st.forEach((_, i) => {
+const over = rainSrcs.reduce((a, q) => { const e = STATE.ensembleData[q.key]; return a + (e.rainM[e.dates.indexOf(days[i].date)] || []).filter(v => v != null && Number(v) > yMax).length; }, 0);
+if (!over) return;
+const txt = `+${over}`, tw = Math.max(20, x.measureText(txt).width + 8), cx = m.l + (i + 0.5) * cw, hot = STATE.precipHoverIdx === i;
+x.fillStyle = hot ? '#0f172a' : '#f1f5f9';
+x.strokeStyle = hot ? '#0f172a' : '#cbd5e1';
+x.lineWidth = 1;
+x.beginPath(); x.roundRect(cx - tw / 2, m.t + 3, tw, 15, 3); x.fill(); x.stroke();
+x.fillStyle = hot ? '#ffffff' : '#334155';
+x.fillText(txt, cx, m.t + 11);
+});
+x.restore();
+}
 
 x.strokeStyle = '#cbd5e1'; x.lineWidth = 1.1; x.strokeRect(m.l, m.t, pw, ph);
 
