@@ -1369,7 +1369,7 @@ let _geoSearchTimer = null, _geoSearchCtrl = null, _geoLastResults = [], _geoLas
 
 function isConusLocation(item) {
   const cc = String(item?.country_code || item?.countryCode || '').toUpperCase();
-  if (cc !== 'US') return false;
+  if (!['US', 'PR', 'GU', 'VI', 'AS', 'MP'].includes(cc)) return false;
   const admin1 = String(item?.admin1 || '').trim();
   const stateAbbr = (US_STATE_ABBR[admin1.toLowerCase()] || admin1).toUpperCase();
   // Keep all 50 US states, DC, and NWS-supported US territories (PR, GU, VI, AS, MP)
@@ -3859,10 +3859,12 @@ const dot = document.getElementById('kfit-status-dot'), temp = document.getEleme
 note.className = 'hidden';
 const showNote = (txt, tone) => { note.className = `mt-1 text-[10px] font-sans font-medium rounded border px-1.5 py-0.5 leading-snug ${tone}`; note.textContent = txt; };
 if (obs && obs.ok) {
+const obsMs = Date.parse(obs.timestamp || ''), ageMin = Number.isFinite(obsMs) ? (Date.now() - obsMs) / 60000 : obs.ageMin;
+const isStale = obs.stale || ageMin > OBS_MAX_AGE_MIN;
 const isFallbackModel = obs.source === 'model';
 const primaryId = obs.primary?.st?.id || obs.st.id;
 const fb = !isFallbackModel && obs.st.id !== primaryId;
-dot.className = `h-2 w-2 rounded-full ${obs.stale ? 'bg-rose-500' : (fb || isFallbackModel) ? 'bg-amber-500' : 'bg-emerald-500'}`;
+dot.className = `h-2 w-2 rounded-full ${isStale ? 'bg-rose-500' : (fb || isFallbackModel) ? 'bg-amber-500' : 'bg-emerald-500'}`;
 sid.textContent = obs.st.id;
 temp.textContent = obs.tempF != null ? `${Math.round(obs.tempF)}°F` : '--°F';
 cond.textContent = obs.description || 'Clear / Reported';
@@ -3871,11 +3873,11 @@ const card = degreesToCardinal(obs.windDirDeg), pre = card ? card + ' ' : '';
 if (obs.windMph == null || obs.windMph === 0) wind.textContent = 'Wind: Calm';
 else if (obs.gustMph != null && obs.gustMph > obs.windMph) wind.textContent = `Wind: ${pre}${obs.windMph}G${obs.gustMph} mph`;
 else wind.textContent = `Wind: ${pre}${obs.windMph} mph`;
-if (ageBadge) ageBadge.textContent = isFallbackModel ? 'Grid Analysis' : fmtAge(obs.ageMin);
+if (ageBadge) ageBadge.textContent = isFallbackModel ? 'Grid Analysis' : fmtAge(ageMin);
 time.textContent = obs.timestamp ? `${new Date(obs.timestamp).toLocaleTimeString('en-US', { timeZone: STATE.tz, hour: 'numeric', minute: '2-digit' })} · ${obs.st.name} (${obs.st.id})` : `${obs.st.name}`;
 const pr = obs.primary, why = pr?.err ? 'offline' : !pr?.usable ? 'no report' : `last reported ${fmtAge(pr.ageMin)}`;
 if (isFallbackModel) showNote('Showing gridded analysis (NWS ASOS unavailable).', 'bg-sky-50 border-sky-200 text-sky-900');
-else if (obs.stale) showNote(`No station reported within ${OBS_MAX_AGE_MIN}m; showing latest.`, 'bg-rose-50 border-rose-200 text-rose-900');
+else if (isStale) showNote(`No station reported within ${OBS_MAX_AGE_MIN}m; showing latest.`, 'bg-rose-50 border-rose-200 text-rose-900');
 else if (fb) showNote(`${primaryId} ${why}; using ${obs.st.id}${obs.st.dist != null ? ` (${Math.round(obs.st.dist)} mi)` : ''}.`, 'bg-amber-50 border-amber-200 text-amber-900');
 } else {
 dot.className = 'h-2 w-2 rounded-full bg-rose-500'; sid.textContent = STATE.stationId || 'ASOS'; temp.textContent = '--°F'; cond.textContent = 'Observation Unavailable';
@@ -4029,7 +4031,7 @@ hasS ? `Snow avg ${formatSnowIn(sn, 'inch').toFixed(1)} in (${snowPct}% ≥0.1",
 
 return `<div class="rounded-lg border ${bd} px-1 py-1.5 text-center flex flex-col justify-between transition-colors hover:border-slate-500" title="${escapeHtml(tipParts)}">
 <div>
-<div class="text-[10px] font-bold text-slate-700 leading-none">${i === 0 ? 'Today' : formatWeekdayShort(d.date)}</div>
+<div class="text-[10px] font-bold text-slate-700 leading-none">${d.date === getLocationNowIsoHour().slice(0, 10) ? 'Today' : formatWeekdayShort(d.date)}</div>
 <div class="text-[13px] leading-none my-1">${ic}</div>
 <div class="text-[11px] font-bold font-mono text-slate-900 leading-none">${d.max ? Math.round(d.max.mean) : '--'}°<span class="font-normal text-slate-400">/${d.min ? Math.round(d.min.mean) : '--'}°</span></div>
 ${bar}
