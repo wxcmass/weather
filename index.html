@@ -5133,19 +5133,22 @@ function ssnBuild(nDays = CONFIG.FORECAST_DAYS, only = null) {
 
 const SSN_AXIS_PAD = 0.5; // swarm axis runs this far past P90 (0.5 = 50%)
 function ssnSwarm(M, rows, dets, ghosts = []) {
-  const gh = ghosts.length ? 40 : 0, W = 900, H = 250 + gh, L = 28, top = 58, histH = 26, ph = 250 - 28 - histH - top, cy = top + ph / 2;
+  const gh = ghosts.length ? 40 : 0, W = 900, H = 250 + gh, top = 58, histH = 26, ph = 250 - 28 - histH - top, cy = top + ph / 2;
   const tot = rows.map(r => r.S), sorted = [...tot].sort((a, b) => a - b), mx = Math.max(1e-6, ...tot, ...dets.map(d => d.total));
   const step = mx <= 2 ? .5 : mx <= 6 ? 1 : mx <= 12 ? 2 : mx <= 30 ? 5 : mx <= 60 ? 10 : 20, fullMax = Math.max(step * 2, Math.ceil(mx / step) * step);
   // Axis ends a set margin past P90 so a few outliers don't stretch the plot (never below 2 in, never hides the mean)
   const cap = Math.max(2, stmWQ(rows, 'S', .9) * (1 + SSN_AXIS_PAD), stmWMean(rows, 'S') * 1.15), xMax = Math.min(fullMax, cap);
   const over = rows.filter(x => x.S > xMax + 1e-9).sort((a, b) => b.S - a.S), clipped = over.length > 0 || dets.some(d => d.total > xMax + 1e-9);
+  // Members with no measurable snow get their own box left of zero, so they never spill along the value axis
+  const ZERO = .05, D = 8.8, dry = rows.filter(x => x.S < ZERO), per = Math.floor(ph / D), cols = Math.ceil(dry.length / per);
+  const gutW = dry.length ? Math.max(96, cols * D + 12) : 0, L = gutW ? gutW + 24 : 28;
   const R = clipped ? 94 : 28, pw = W - L - R, sq = v => Math.sqrt(Math.max(0, Math.min(v, xMax)) / xMax), X = v => L + sq(v) * pw; // square-root axis: spreads the crowded low end
   const q10 = stmWQ(rows, 'S', .1), q25 = stmWQ(rows, 'S', .25), q75 = stmWQ(rows, 'S', .75), med = stmWQ(rows, 'S', .5), q90 = stmWQ(rows, 'S', .9), mu = stmWMean(rows, 'S');
   const pMin = sorted[0] || 0, pMax = sorted[sorted.length - 1] || 0;
 
   // Background density histogram strip along the bottom of the swarm plot
   const bins = 24, binCounts = new Array(bins).fill(0);
-  tot.filter(v => v <= xMax + 1e-9).forEach(v => {
+  tot.filter(v => v >= ZERO && v <= xMax + 1e-9).forEach(v => {
     const idx = Math.min(bins - 1, Math.max(0, Math.floor(sq(v) * bins)));
     binCounts[idx]++;
   });
@@ -5161,40 +5164,28 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
     return `<rect x="${bx.toFixed(1)}" y="${(histYBase - bh).toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${inIqr ? '#64748b' : '#cbd5e1'}" fill-opacity="${inIqr ? '0.68' : '0.58'}"><title>${fb(binEdge(idx))}–${fb(binEdge(idx + 1))}" : ${c} member${c === 1 ? '' : 's'}</title></rect>`;
   }).join('');
 
-  // Beeswarm dot placement with spatial grid hash map (O(1) neighbor lookup)
-  const r = 4.1, s = r * .86, maxK = Math.floor((ph / 2 - r) / s) * 2, placed = [];
-  const minDist = 2 * r + 0.6, minDistSq = minDist * minDist, cellSize = 2 * r + 1;
-  const grid = new Map();
-  const hasCollision = (x, y) => {
-    const gx = Math.floor(x / cellSize), gy = Math.floor(y / cellSize);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        const bucket = grid.get(`${gx + dx},${gy + dy}`);
-        if (!bucket) continue;
-        for (let i = 0; i < bucket.length; i++) {
-          const p = bucket[i];
-          if ((p.x - x) ** 2 + (p.y - y) ** 2 < minDistSq) return true;
+  // Dot placement: a dot may shift at most 6px sideways from its true value. Crowded values get smaller dots, never a wider spread.
+  const wet = rows.filter(x => x.S >= ZERO && x.S <= xMax + 1e-9).sort((a, b) => a.S - b.S);
+  const swarm = (r, force) => {
+    const out = [], gap = (2 * r + .6) ** 2, maxK = Math.floor((ph / 2 - r) / (r * .86)) * 2;
+    for (const rw of wet) {
+      const x0 = X(rw.S); let spot = null;
+      for (const dx of [0, 3, -3, 6, -6]) {
+        for (let k = 0; k <= maxK && !spot; k++) {
+          const x = Math.max(L, x0 + dx), y = cy + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * r * .86;
+          if (!out.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < gap)) spot = { x, y };
         }
+        if (spot) break;
       }
+      if (!spot) { if (!force) return null; spot = { x: x0, y: cy + ((out.length % 25) - 12) * 4 }; }
+      out.push({ ...spot, r, m: rw.m, v: rw.S });
     }
-    return false;
+    return out;
   };
-  const placeDot = (x, y, m, v) => {
-    const p = { x, y, m, v };
-    placed.push(p);
-    const key = `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)}`;
-    let bucket = grid.get(key);
-    if (!bucket) { bucket = []; grid.set(key, bucket); }
-    bucket.push(p);
-  };
-  rows.filter(x => x.S <= xMax + 1e-9).sort((a, b) => a.S - b.S).forEach(rw => {
-    const m = rw.m, x0 = X(rw.S); let done = false;
-    for (let c = 0; c < 40 && !done; c++) for (let k = 0; k <= maxK && !done; k++) {
-      const x = x0 + c * r * .9, y = cy + (k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * s);
-      if (!hasCollision(x, y)) { placeDot(x, y, m, rw.S); done = true; }
-    }
-    if (!done) placeDot(x0, cy, m, rw.S);
-  });
+  const dryDots = dry.map((rw, i) => ({ x: 8 + (gutW - (cols - 1) * D) / 2 + Math.floor(i / per) * D, y: top + (ph - (per - 1) * D) / 2 + (i % per) * D, r: 4.1, m: rw.m, v: rw.S }));
+  const placed = dryDots.concat(swarm(4.1) || swarm(3.2) || swarm(2.4, true));
+  const drySvg = !dry.length ? '' : `<rect x="8" y="${top}" width="${gutW}" height="${ph}" rx="5" fill="#f8fafc" stroke="#cbd5e1"/><text x="${8 + gutW / 2}" y="${H - 7}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569" font-family="JetBrains Mono,monospace">no snow: ${dry.length}</text>`;
+  const r = 4.1, minDistSq = (2 * r + .6) ** 2;
 
   // Partial-coverage members (e.g. GEFS past its 10-day reach): dashed rings in their own strip, never counted in any stat
   let ghostSvg = '';
@@ -5202,7 +5193,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
     const sTop = histYBase + 6, sH = gh - 8, gy = sTop + sH / 2, gMaxK = Math.floor((sH / 2 - r - 1) / s) * 2, gp = [];
     ghosts.filter(x => x.S <= xMax + 1e-9).sort((p, q) => p.S - q.S).forEach(gd => {
       const x0 = X(gd.S); let done = false;
-      for (let c = 0; c < 60 && !done; c++) for (let k = 0; k <= gMaxK && !done; k++) {
+      for (let c = 0; c < 3 && !done; c++) for (let k = 0; k <= gMaxK && !done; k++) {
         const x = x0 + c * r * .9, y = gy + (k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * s);
         if (!gp.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < minDistSq)) { gp.push({ x, y, gd }); done = true; }
       }
@@ -5223,7 +5214,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
   const dots = placed.map(p => {
     const isF = SSN.focus === p.m.id;
     const op = isF ? 1 : (hasFocus ? .26 : .92);
-    return `<circle class="ssn-dot" data-act="focus" data-mid="${p.m.id}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isF ? 6.5 : r}" fill="${p.m.col}" fill-opacity="${op}" stroke="${isF ? '#0f172a' : '#fff'}" stroke-width="${isF ? 2.2 : .85}"><title>${escapeHtml(p.m.label)}${ssnRunTag(p.m.src, false)} · ${ssnF(p.v)} in · peak ${p.m.peak < 99 ? escapeHtml(ssnWd(M.dates[p.m.peak])) : 'none'}</title></circle>`;
+    return `<circle class="ssn-dot" data-act="focus" data-mid="${p.m.id}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isF ? 6.5 : p.r}" fill="${p.m.col}" fill-opacity="${op}" stroke="${isF ? '#0f172a' : '#fff'}" stroke-width="${isF ? 2.2 : .85}"><title>${escapeHtml(p.m.label)}${ssnRunTag(p.m.src, false)} · ${ssnF(p.v)} in · peak ${p.m.peak < 99 ? escapeHtml(ssnWd(M.dates[p.m.peak])) : 'none'}</title></circle>`;
   }).join('');
   const lane = { RRFS: cy - ph * .38, NBM: cy - ph * .26, ECMWF: cy + ph * .28, GFS: cy + ph * .40 };
   const dia = dets.map(d => {
@@ -5248,7 +5239,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
   const gx = W - R + 14, gw = W - 4 - gx, gmid = gx + gw / 2;
   const overTip = over.slice(0, 15).map(x => `${x.m.label}: ${ssnF(x.S)} in`).join('\n') + (over.length > 15 ? `\n+ ${over.length - 15} more` : '');
   const overSvg = !clipped ? '' : `<g><rect x="${gx}" y="${top}" width="${gw}" height="${ph}" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="3 3"/>${over.length ? `<title>${escapeHtml(overTip)}</title><g text-anchor="middle" font-family="JetBrains Mono,monospace" fill="#334155"><text x="${gmid}" y="${cy - 8}" font-size="16" font-weight="700">+${over.length}</text><text x="${gmid}" y="${cy + 6}" font-size="9.5">member${over.length === 1 ? '' : 's'}</text><text x="${gmid}" y="${cy + 18}" font-size="9.5">over ${ssnF(xMax)}″</text></g>` : ''}</g>`;
-  const xMed = X(med), xMean = X(mu);
+  const xMed = X(med < ZERO ? 0 : med), xMean = X(mu < ZERO ? 0 : mu);
   const medLabelX = Math.max(L + 36, Math.min(W - R - 38, xMed));
   const meanLabelX = Math.max(L + 36, Math.min(W - R - 38, Math.abs(xMean - medLabelX) < 76 ? (xMean >= medLabelX ? xMean + 44 : xMean - 44) : xMean));
   const iqrW = Math.max(2, X(q75) - X(q25));
@@ -5263,7 +5254,7 @@ ${histSvg}
 <text x="${meanLabelX}" y="${top - 10}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="JetBrains Mono,monospace">AVG ${ssnF(mu)}"</text>
 <line x1="${xMed}" x2="${xMed}" y1="${top - 5}" y2="${histYBase}" stroke="#0f172a" stroke-width="2.1"/>
 <text x="${medLabelX}" y="${top - 10}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="JetBrains Mono,monospace">MED ${ssnF(med)}"</text>
-${overSvg}${ghostSvg}${dots}${dia}<path d="M${xMean} ${cy-7}l7 7-7 7-7-7z" fill="#fff" stroke="#020617" stroke-width="1.6" pointer-events="none"/></svg>` };
+${drySvg}${overSvg}${ghostSvg}${dots}${dia}<path d="M${xMean} ${cy-7}l7 7-7 7-7-7z" fill="#fff" stroke="#020617" stroke-width="1.6" pointer-events="none"/></svg>` };
 }
 
 function stmSwarmCard() {
@@ -5285,7 +5276,7 @@ function stmSwarmCard() {
   const exNote = exSrc.length ? ` ${escapeHtml(exWhy)}, so ${exSrc.length > 1 ? 'those members are' : 'its members are'} left out of the stats${ghosts.length ? '; dashed rings in the bottom strip show what they have so far' : ''}.` : '';
   const sw = ssnSwarm(M, rows, dets, ghosts);
   const rng = x => x.a === x.b ? ssnLong(M.dates[x.a]) : ssnLong(M.dates[x.a]) + ' – ' + ssnLong(M.dates[x.b]);
-  const scopeLbl = sc ? rng(sc) : `All ${M.span} days`;
+  const scopeLbl = sc ? rng(sc) : `All ${M.span} day${M.span === 1 ? '' : 's'}`;
   const chips = [['all', `All ${M.span}d`]].concat(wins.map(w => [w.a + '-' + w.b, w.a === w.b ? ssnMd(M.dates[w.a]) : ssnMd(M.dates[w.a]) + '–' + ssnMd(M.dates[w.b])]))
     .map(([v, l]) => `<button type="button" data-act="scope" data-v="${v}" class="stm-chip ${SSN.scope === v ? 'on' : ''}" aria-pressed="${SSN.scope === v}">${escapeHtml(l)}</button>`).join('');
   const foc = SSN.focus && M.byId.get(SSN.focus), fr = foc && rows.find(r => r.m.id === foc.id);
@@ -5295,7 +5286,7 @@ function stmSwarmCard() {
   const ladder = `<div class="ssn-pct-row">${[['Min', sw.min, ''], ['P10', sw.q10, ''], ['Q25', sw.q25, ''], ['Med', sw.med, 'hi'], ['Mean', sw.mean, 'hi'], ['Q75', sw.q75, ''], ['P90', sw.q90, '']].map(([l, v, c]) => `<div class="ssn-pct-cell ${c}"><span>${l}</span><b>${ssnF(v)}"</b></div>`).join('')}</div>`;
   const strip = `<div class="ssn-strip"><div class="flex flex-wrap items-center justify-between gap-2 mb-2.5"><span class="ssn-cap">Odds of reaching each total · ${escapeHtml(scopeLbl)}</span><span class="ssn-mono text-[11px] text-slate-600">≥1 in: ${M.srcs.map(s => { const r = rows.filter(x => x.m.src === s.s), c = r.filter(x => x.S >= 1 - 1e-9).length; return `${s.s} ${c}/${r.length} (${r.length ? Math.round(c / r.length * 100) : 0}%)`; }).join(' · ')}</span></div>
 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">${[.1, 1, 3, 6, 10].map(t => { const c = rows.filter(r => r.S >= t - 1e-9).length, p = stmBal(rows, 'S', t, M.srcs), pct = Math.round(p * 100); return `<div class="ssn-ex ${t === .1 ? 'ssn-ex-on' : t === 1 ? 'ssn-ex-key' : ''}"><div class="flex justify-between font-bold text-xs"><span>≥ ${t} in</span><span class="ssn-mono">${pct}%</span></div><div class="ssn-ex-bar"><i style="width:${Math.max(pct, pct > 0 ? 3 : 0)}%"></i></div><div class="ssn-mono text-[10.5px] opacity-80">${c}/${N} mbrs</div></div>`; }).join('')}</div></div>`;
-  root.innerHTML = `<div class="ssn-head"><div class="flex items-start gap-2.5 min-w-0"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Member Snowfall Spread [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">${N} members</span>${exChip}</div><p class="ssn-sub">Each dot is one ensemble member's snow total for the period you pick. Shaded zones mark the 1, 3 and 6 in storm-window thresholds, with the share of members reaching each. The axis is square-root scaled so the crowded low end stays readable.${sw.over ? ` It stops at ${ssnF(sw.xMax)} in; ${sw.over} higher member${sw.over === 1 ? ' is' : 's are'} counted at the right edge and still included in every stat.` : ''} Diamonds are deterministic runs.${exNote}</p></div></div><div class="stm-chips" role="group" aria-label="Period">${chips}</div></div>
+  root.innerHTML = `<div class="ssn-head"><div class="flex items-start gap-2.5 min-w-0"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Member Snowfall Spread [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">${N} members</span>${exChip}</div><p class="ssn-sub">Each dot is one ensemble member's snow total for the period you pick. Shaded zones mark the 1, 3 and 6 in storm-window thresholds, with the share of members reaching each. Members under 0.05″ are boxed left of zero. The axis is square-root scaled so the crowded low end stays readable.${sw.over ? ` It stops at ${ssnF(sw.xMax)} in; ${sw.over} higher member${sw.over === 1 ? ' is' : 's are'} counted at the right edge and still included in every stat.` : ''} Diamonds are deterministic runs.${exNote}</p></div></div><div class="stm-chips" role="group" aria-label="Period">${chips}</div></div>
 <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-1"><div class="flex flex-wrap items-center gap-3 font-semibold">${M.srcs.map(s => exMap.has(s.s) ? `<span><i class="ssn-dotk" style="background:#fff;border:1.5px dashed ${s.col};box-sizing:border-box"></i>${s.s} <span class="font-normal text-slate-500">(${ghosts.some(q => q.m.src === s.s) ? 'partial, not counted' : 'excluded'})</span></span>` : `<span><i class="ssn-dotk" style="background:${s.col}"></i>${s.s}</span>`).join('')}<span class="text-slate-300">|</span>${M.dets.map(d => `<span><i class="ssn-dia" style="background:${d.col};border:1.5px solid #0f172a;box-sizing:border-box"></i>${d.nm} Det</span>`).join('')}</div><span class="ssn-mono text-[11px] text-slate-600">${escapeHtml(scopeLbl)} · Max ${ssnF(sw.max)}"</span></div>
 <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 py-2 text-[11.5px] text-slate-600 font-medium"><span class="inline-flex items-center gap-1.5"><span class="w-3 h-3.5 rounded-[3px] bg-slate-300/65 border border-slate-800 inline-block"></span>25–75% IQR</span><span class="inline-flex items-center gap-1.5"><span class="inline-flex flex-col items-center justify-between h-3.5 w-3"><span class="w-2.5 h-[1.5px] bg-slate-600"></span><span class="w-[1.5px] h-full bg-slate-600"></span><span class="w-2.5 h-[1.5px] bg-slate-600"></span></span>10–90%</span><span class="inline-flex items-center gap-1.5"><span class="w-3 h-[2px] bg-slate-950 rounded-full inline-block"></span>Median</span><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rotate-45 bg-white border-[1.5px] border-slate-950 inline-block"></span>Mean</span></div>
 <div class="ssn-swarm">${sw.svg}${ladder}<div class="ssn-note">${fm}</div></div>
