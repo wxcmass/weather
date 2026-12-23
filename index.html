@@ -664,7 +664,7 @@ section{max-width:100%!important}
 <div class="flex items-start gap-2.5 min-w-0">
 <div class="min-w-0">
 <div class="flex flex-wrap items-center gap-2">
-<h2 class="text-base sm:text-lg font-bold text-slate-900">ECMWF + GFS + RRFS + NBM | Precip Comparison [in L.E.]</h2>
+<h2 class="text-base sm:text-lg font-bold text-slate-900">ECMWF + GFS + RRFS + NBM | Precip Comparison [<abbr title="Liquid Equivalent — melted water depth of rain, snow, and wintry mix" style="text-decoration:none;border-bottom:1px dotted #94a3b8;cursor:help">in L.E.</abbr>] <span class="font-normal text-xs sm:text-sm text-slate-500">(liquid equivalent)</span></h2>
 <span id="bufr-station-badge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">BUFR-Style Stacked View</span>
 </div>
 <p id="bufr-subtitle" class="text-xs text-slate-600 mt-0.5">Hourly precipitation rate, event totals, run-shift deltas &amp; phase type across ECMWF/GFS cycles plus NBM (RRFS in 48h/84h views).</p>
@@ -684,7 +684,7 @@ section{max-width:100%!important}
 <div class="relative mt-2 flex border border-slate-200 rounded-lg bg-white">
 <div id="bufr-label-rail" class="shrink-0 w-[144px] sm:w-[196px] rounded-l-lg bg-slate-50 border-r border-slate-300 z-10 select-none" aria-label="Model cycle labels"></div>
 <div id="bufr-scroll-wrap" class="relative flex-1 min-w-0 overflow-x-auto wx-scroll">
-<div id="bufr-guide" class="hidden" style="position:absolute;width:1px;background:#0f172a;pointer-events:none;z-index:10"></div>
+<div id="bufr-guide" class="hidden" style="position:absolute;top:0;width:1px;background:rgba(15,23,42,0.055);pointer-events:none;z-index:10"><span style="display:block;width:1px;height:100%;margin:0 auto;background:rgba(15,23,42,0.34)"></span></div>
 <div id="bufr-tooltip" style="max-width:calc(100% - 12px)" class="hidden pointer-events-none absolute z-20 w-64 rounded-lg bg-white/95 backdrop-blur-sm text-slate-900 border border-slate-300 p-2.5 shadow-xl text-xs font-mono"></div>
 <div class="w-full min-w-[520px]">
 <canvas id="bufrComparisonCanvas" class="w-full block cursor-crosshair" role="img" aria-label="BUFR-style model precipitation comparison with total liquid-equivalent precipitation marked above each main multi-hour precipitation event; night hours are shaded and the daylight length is shown for each date"></canvas>
@@ -695,9 +695,10 @@ section{max-width:100%!important}
 <div class="flex flex-wrap items-center gap-3 font-semibold">
 <span class="inline-flex items-center gap-1 text-slate-500"><i class="w-2.5 h-2.5 rounded-[2px] bg-slate-300 inline-block"></i>NO DATA</span>
 <span class="inline-flex items-center gap-1 text-slate-700"><i class="inline-block w-4 h-1.5 border-t-[1.5px] border-x-[1.5px] border-slate-900"></i>Event total</span>
+<span class="inline-flex items-center gap-1 text-slate-700" title="Bars exceeding 0.50 in/h L.E. are clipped with a dark cap, white break line, and upward marker"><svg class="w-2.5 h-3 shrink-0" viewBox="0 0 10 12" aria-hidden="true"><polygon points="5,0 1,4 9,4" fill="#dc2626"/><rect x="1" y="4" width="8" height="2.2" fill="#0f172a"/><rect x="1" y="6.2" width="8" height="1.3" fill="#ffffff"/><rect x="1" y="7.5" width="8" height="4.5" fill="#64748b"/></svg>&gt;0.50&quot;/h capped</span>
 <span class="inline-flex items-center gap-1 text-slate-700"><i class="w-2.5 h-2.5 rounded-[2px] inline-block border border-slate-300" style="background:rgba(100,116,139,0.11)"></i>Night</span>
 </div>
-<div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared hourly scale: 0–0.50 in/h L.E. · 168h window · grey hatch = NO DATA</div>
+<div id="bufr-scale-note" class="text-[10.5px] font-mono text-slate-400">Shared hourly scale: 0–0.50 in/h L.E. · 168h window · dashed = 0.25&quot; · ▲ cap = &gt;0.50&quot;/h</div>
 </div>
 </section>
 
@@ -7580,6 +7581,15 @@ function _bufrEventPeriods(bars, totalCols) {
     .filter(p => p.hours >= BUFR_EVENT_MIN_HOURS && p.total >= BUFR_EVENT_MIN_TOTAL);
 }
 function _bufrStripDate(s) { return s ? String(s).replace(/^.*?(\d{1,2})z\s*$/i, '$1Z') : s; } // drop "Dec 17" prefix, keep "18Z"
+function _bufrTooltipDateTime(iso) {
+  const [dp, tp] = String(iso).split('T');
+  const [y, m, d] = dp.split('-').map(Number);
+  const hr = Number((tp || '00:00').split(':')[0]);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12));
+  const wday = dt.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
+  const mon = dt.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' });
+  return `${wday}, ${mon} ${d} · ${hr % 12 === 0 ? 12 : hr % 12} ${hr >= 12 ? 'PM' : 'AM'}`;
+}
 function _bufrCachedInitSec(metaKey) {
   const sigInit = s => { const m = String(s || '').match(/^(?:syn_|init_)?(\d+)/); return m ? Number(m[1]) : 0; };
   if (metaKey === 'RRFS') return STATE.rrfsCachedInitSec || getRrfsSynopticInitSec(STATE.modelRunsMeta?.RRFS) || 0;
@@ -7929,6 +7939,8 @@ function renderBufrComparison() {
   if (startIdx === -1) {
     if (!expiredNote && scrollWrap) { expiredNote = document.createElement('div'); expiredNote.id = 'bufr-expired-note'; expiredNote.className = 'p-3 text-sm text-amber-900'; expiredNote.textContent = 'Cached forecast expired. Refresh to load current observations.'; scrollWrap.prepend(expiredNote); }
     canvas.style.display = 'none'; if (rail) rail.style.visibility = 'hidden';
+    document.getElementById('bufr-tooltip')?.classList.add('hidden');
+    document.getElementById('bufr-guide')?.classList.add('hidden');
     return;
   }
   expiredNote?.remove(); canvas.style.display = ''; if (rail) rail.style.visibility = '';
@@ -8063,6 +8075,7 @@ function renderBufrComparison() {
     BUFR_STATE.geom = null;
     const tipEl = document.getElementById('bufr-tooltip');
     if (tipEl) tipEl.classList.add('hidden');
+    document.getElementById('bufr-guide')?.classList.add('hidden');
     clearCanvasById('bufrComparisonCanvas');
     if (rail) rail.innerHTML = '';
     return;
@@ -8074,7 +8087,7 @@ function renderBufrComparison() {
   const evBand = 16;   // headroom at the top of each row for the event-total bracket + label
   const padTop = 32;   // date + daylight length
   const padBot = 30;   // date + sunrise-sunset times
-  const rightAxisW = 34;
+  const rightAxisW = 38;
 
   // Populate sticky left label rail
   if (rail) {
@@ -8092,15 +8105,13 @@ function renderBufrComparison() {
         <div class="flex items-center justify-between text-[9.5px]" style="min-height:13px">${note}${change}</div>
       </div>`;
     }).join('');
-    const railFooter = `<div style="height:${padBot}px" class="box-border flex items-center px-3 text-[9.5px] font-mono text-slate-400 bg-slate-50">Times ${tzName} · in L.E.</div>`;
+    const railFooter = `<div style="height:${padBot}px" title="Times in local timezone (${escapeHtml(tzName)}); hourly bar rates in inches per hour liquid equivalent (melted water depth)" class="box-border flex items-center px-3 text-[9.5px] font-mono text-slate-400 bg-slate-50">Times ${tzName} · in/h L.E.</div>`;
     rail.innerHTML = railHeader + railRows + railFooter;
   }
 
   const scaleNote = document.getElementById('bufr-scale-note');
   if (scaleNote) {
-    scaleNote.textContent = `Shared hourly scale: 0–${yMax.toFixed(2)} in/h L.E. · ${hoursCount}h window · grey hatch = NO DATA`;
-    scaleNote.textContent += ' · bars over scale are capped';
-    scaleNote.textContent += ` · bracket = event total (≥${BUFR_EVENT_MIN_HOURS}h, ≥${BUFR_EVENT_MIN_TOTAL.toFixed(2)}")`;
+    scaleNote.textContent = `Shared hourly scale: 0–${yMax.toFixed(2)} in/h L.E. · ${hoursCount}h window · dashed = ${(yMax / 2).toFixed(2)}" · ▲ cap = >${yMax.toFixed(2)}"/h · bracket = event total (≥${BUFR_EVENT_MIN_HOURS}h, ≥${BUFR_EVENT_MIN_TOTAL.toFixed(2)}" L.E.)`;
     if (_bufrSnapshotApplies(window.BUFR_SNAPSHOT) && window.BUFR_SNAPSHOT.updatedAt) {
       const upd = new Date(window.BUFR_SNAPSHOT.updatedAt);
       if (!isNaN(upd)) {
@@ -8194,13 +8205,13 @@ function renderBufrComparison() {
     const innerH = rowH - innerPadT - innerPadB;
     const yZero = ry + rowH - innerPadB;
 
-    // Y-axis reference gridlines at half scale (0.25 in/h, dashed) and full scale (0.50 in/h, solid)
+    // Y-axis reference gridlines at half scale (0.25 in/h, faint dashed) and full scale (0.50 in/h, subtle solid)
     [yMax / 2, yMax].forEach(v => {
-      const py = yZero - (v / yMax) * innerH;
+      const py = Math.round(yZero - (v / yMax) * innerH) + 0.5;
       ctx.save();
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.setLineDash(v === yMax ? [] : [2, 3]);
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = v === yMax ? 'rgba(100, 116, 139, 0.24)' : 'rgba(100, 116, 139, 0.30)';
+      ctx.setLineDash(v === yMax ? [] : [3, 3]);
+      ctx.lineWidth = 0.85;
       ctx.beginPath(); ctx.moveTo(leftPad, py); ctx.lineTo(leftPad + plotW, py); ctx.stroke();
       ctx.restore();
     });
@@ -8216,11 +8227,32 @@ function renderBufrComparison() {
 
     ctx.fillStyle = '#e2e8f0';
     noon.forEach(x => ctx.fillRect(x, ry, 1, rowH));
-    if (rIdx === 0) {   // one shared rate scale for every row
+    {
       ctx.save();
-      ctx.fillStyle = '#334155'; ctx.textAlign = 'left';
-      ctx.font = '700 9px "JetBrains Mono", monospace';
-      [[yMax.toFixed(2), yZero - innerH], ['in/hr', yZero - innerH + 10], ['0', yZero - 3]].forEach(([t, y]) => ctx.fillText(t, leftPad + plotW + 4, y));
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const axX = leftPad + plotW;
+      ctx.fillStyle = rIdx === 0 ? '#64748b' : 'rgba(100, 116, 139, 0.45)';
+      ctx.fillRect(axX, Math.round(yZero - innerH), 3, 1);
+      ctx.fillRect(axX, Math.round(yZero - innerH / 2), 2.5, 1);
+      if (rIdx === 0) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 8px "JetBrains Mono", monospace';
+        ctx.fillText('in/h', axX + 4.5, ry + 7);
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+        ctx.fillText(yMax.toFixed(2), axX + 4.5, yZero - innerH);
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 8px "JetBrains Mono", monospace';
+        ctx.fillText((yMax / 2).toFixed(2), axX + 4.5, yZero - innerH / 2);
+        ctx.fillText('0', axX + 4.5, yZero - 2);
+      } else {
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.62)';
+        ctx.font = '500 7.5px "JetBrains Mono", monospace';
+        ctx.fillText(yMax.toFixed(2), axX + 4.5, yZero - innerH);
+        ctx.fillText((yMax / 2).toFixed(2), axX + 4.5, yZero - innerH / 2);
+        ctx.fillText('0', axX + 4.5, yZero - 2);
+      }
       ctx.restore();
     }
 
@@ -8229,6 +8261,7 @@ function renderBufrComparison() {
     const barCount = row.bars.length;
 
     // Bars or hatched NO DATA regions
+    const cappedBars = [];
     for (let i = 0; i < totalCols; i++) {
       const bx = leftPad + i * colW;
       const b = i < barCount ? row.bars[i] : null;
@@ -8241,13 +8274,32 @@ function renderBufrComparison() {
           const bw = Math.max(1, colW - (colW > 3 ? 0.35 : 0.1));
           ctx.fillStyle = b.phase === 'mix' ? (mixPat || b.color) : b.color;
           ctx.fillRect(bx, yZero - hPx, bw, hPx);
-          // Bars above the fixed scale are clipped: mark them with a dark cap so the clipping is visible
+          // Collect bars above the fixed scale so caps/notches are never covered by neighboring bars
           if (b.val > yMax) {
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(bx, yZero - innerH, bw, 1.5);
+            cappedBars.push({ bx, bw, yTop: yZero - innerH });
           }
         }
       }
+    }
+    // Highlight bars exceeding 0.50 in/h with a crisp white break cut, dark cap, and crimson upward notch
+    if (cappedBars.length) {
+      ctx.save();
+      cappedBars.forEach(({ bx, bw, yTop }) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx, yTop + 2, bw, 1.2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx, yTop - 0.5, bw, 2.5);
+        const cx = bx + bw / 2;
+        const hw = Math.max(2.0, Math.min(3.4, bw / 2 + 0.8));
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(cx, yTop - 3.2);
+        ctx.lineTo(cx - hw, yTop - 0.2);
+        ctx.lineTo(cx + hw, yTop - 0.2);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
     }
 
     // Event totals: a thin bracket over each main continuous precip period, labelled with its L.E. total
@@ -8289,7 +8341,7 @@ function renderBufrComparison() {
 
   // Save geometry for hover tooltip and reset cached hover cell key on redraw
   BUFR_STATE.lastKey = '';
-  BUFR_STATE.geom = { tzName, W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount, sun: sunModel };
+  BUFR_STATE.geom = { tzName, yMax, W, H, leftColW: leftPad, plotW, padTop, rowH, rows, timesH, hoursCount, sun: sunModel };
 
   // Bind hover tooltip clamped to scroll container viewport
   if (!canvas.dataset.bound) {
@@ -8310,10 +8362,11 @@ function renderBufrComparison() {
         const mx = r.width > 0 ? cssX * (g.W / r.width) : cssX;
         const my = r.height > 0 ? cssY * (g.H / r.height) : cssY;
         const rowIdx = Math.floor((my - g.padTop) / g.rowH);
+        const guide = document.getElementById('bufr-guide');
         if (mx < g.leftColW || mx > g.leftColW + g.plotW || rowIdx < 0 || rowIdx >= g.rows.length) {
           BUFR_STATE.lastKey = '';
           tip.classList.add('hidden');
-          document.getElementById('bufr-guide').classList.add('hidden');
+          if (guide) guide.classList.add('hidden');
           return;
         }
         const row = g.rows[rowIdx];
@@ -8324,22 +8377,41 @@ function renderBufrComparison() {
         if (key !== BUFR_STATE.lastKey) {
           BUFR_STATE.lastKey = key;
           const b = colIdx < row.bars.length ? row.bars[colIdx] : null;
-          const timeLbl = g.timesH[colIdx] ? formatHourlyLabel(g.timesH[colIdx]) : 'No Data';
+          const timeLbl = g.timesH[colIdx] ? _bufrTooltipDateTime(g.timesH[colIdx]) : 'No Data';
           const ev = (row.periods || []).find(pd => colIdx >= pd.start && colIdx <= pd.end);
           const sd = g.sun && g.timesH[colIdx] ? g.sun.byDate.get(g.timesH[colIdx].slice(0, 10)) : null;
           const sunLine = sd ? `<div class="text-amber-700 mb-1">${g.sun.isDay(colIdx + 0.5) ? 'Daylight hour' : 'Night hour'} · day length <b>${sd.durTxt}</b><br>${sd.polar === 'day' ? 'Sun up all day' : sd.polar === 'night' ? 'Sun stays down' : `Sunrise ${sd.riseTxt} · Sunset ${sd.setTxt}`}</div>` : '';
+          let bodyHtml = '<div class="text-slate-500 font-semibold">NO DATA (beyond horizon / missing)</div>';
+          if (b !== null) {
+            const isZero = b.val <= 0;
+            const isTrace = b.val > 0 && b.val < 0.005;
+            const isCapped = b.val > (g.yMax ?? BUFR_Y_MAX);
+            const rateHtml = isTrace
+              ? '<b>Trace (&lt;0.01"/h L.E.)</b>'
+              : `<b>${b.val.toFixed(2)}"/h L.E.</b>${isCapped ? ' <span class="text-rose-700 font-semibold">(capped)</span>' : ''}`;
+            const hasPhase = !isZero && !!b.phase;
+            const phaseLabel = hasPhase ? b.phase.toUpperCase() : 'NONE';
+            const phaseColor = hasPhase ? b.color : '#64748b';
+            bodyHtml = `<div>Rate: ${rateHtml}</div>
+               <div class="text-slate-600 mt-0.5">Phase: <b style="color:${phaseColor}">${phaseLabel}</b></div>
+               ${ev ? `<div class="text-slate-600 mt-0.5">Event: <b class="text-slate-900">${ev.total.toFixed(2)}"</b> over ${ev.hours}h</div>` : ''}`;
+          }
           tip.innerHTML = `<div class="font-bold text-slate-900 border-b border-slate-200 pb-1 mb-1">${escapeHtml(row.title)}</div>
             <div class="text-slate-600 mb-1">${timeLbl} ${g.tzName}</div>
             ${sunLine}
-            ${b === null ? '<div class="text-slate-500 font-semibold">NO DATA (beyond horizon / missing)</div>' :
-              `<div>Rate: <b>${b.val.toFixed(2)}"/h</b></div>
-               <div class="text-slate-600 mt-0.5">Phase: <b style="color:${b.phase ? b.color : '#64748b'}">${b.phase ? b.phase.toUpperCase() : 'DRY'}</b></div>
-               ${ev ? `<div class="text-slate-600 mt-0.5">Event: <b class="text-slate-900">${ev.total.toFixed(2)}"</b> over ${ev.hours}h</div>` : ''}`}`;
+            ${bodyHtml}`;
         }
         tip.classList.remove('hidden');
-        const guide = document.getElementById('bufr-guide');
-        guide.style.cssText += `;left:${g.leftColW + (colIdx + 0.5) * g.plotW / totalCols}px;top:${g.padTop}px;height:${g.rows.length * g.rowH}px`;
-        guide.classList.remove('hidden');
+        if (guide) {
+          const scaleX = r.width > 0 ? r.width / g.W : 1;
+          const scaleY = r.height > 0 ? r.height / g.H : 1;
+          const colW = g.plotW / totalCols;
+          guide.style.left = `${(g.leftColW + colIdx * colW) * scaleX}px`;
+          guide.style.width = `${Math.max(1, colW * scaleX)}px`;
+          guide.style.top = `${g.padTop * scaleY}px`;
+          guide.style.height = `${g.rows.length * g.rowH * scaleY}px`;
+          guide.classList.remove('hidden');
+        }
         const tipW = tip.offsetWidth || 256;
         const visLeft = sw ? sw.scrollLeft : 0;
         const visRight = sw ? (sw.scrollLeft + sw.clientWidth) : r.width;
