@@ -4836,7 +4836,7 @@ function stmRows(M, a, b) {
       if (m.tmax[i] != null) { ts += m.tmax[i]; tn++; }
       if (m.tmin[i] != null) { ns += m.tmin[i]; nn++; }
     }
-    if (ok && cnt === b - a + 1) out.push({ m, S, R, LS, L: R + LS, tmax: tn ? ts / tn : null, tmin: nn ? ns / nn : null });
+    if (ok && cnt === (a === 0 && b === M.span - 1 ? M.need : b - a + 1)) out.push({ m, S, R, LS, L: R + LS, tmax: tn ? ts / tn : null, tmin: nn ? ns / nn : null });
   });
   return out;
 }
@@ -5118,17 +5118,17 @@ function ssnBuild(nDays = CONFIG.FORECAST_DAYS, only = null) {
     }
   });
   if (!members.length) return null;
-  // Span = leading days where (nearly) every member has data. Period totals are built over it so every member is pooled.
-  let span = n;
-  for (let i = 0; i < n; i++) { if (members.filter(m => m.daily[i] != null).length < members.length * .9) { span = Math.max(1, i); break; } }
-  members.forEach(m => { let t = 0, c = 0; for (let i = 0; i < span; i++) if (m.daily[i] != null) { t += m.daily[i]; c++; } m.complete = c === span; m.total = m.complete ? t : null; });
+  // The period view is always the full horizon; a gap in one system never shortens it.
+  // need = days a member must have to be counted (all of them, unless no member has that many).
+  const span = n, need = Math.max(...members.map(m => m.validDays));
+  members.forEach(m => { let t = 0, c = 0; for (let i = 0; i < span; i++) if (m.daily[i] != null) { t += m.daily[i]; c++; } m.complete = c === need; m.total = m.complete ? t : null; });
   const D = STATE.rawData.daily || {}, SU = STATE.snowUnits || {}, cl = STATE.rawData._cleanRrfs || {}, clN = STATE.rawData._cleanNbm || {}, di = new Map((D.time || []).map((d, i) => [d, i]));
   const dets = [['ECMWF', D.snowfall_sum_ecmwf_ifs025, SU.ecmwf], ['GFS', D.snowfall_sum_gfs_seamless, SU.gfs], ['RRFS', cl.snow, SU.rrfs], ['NBM', clN.snow, SU.nbm]].map(([nm, arr, u]) => {
     const daily = dates.map(d => { const i = di.get(d), v = (i == null || !arr) ? null : arr[i]; return v == null ? null : snowValueToInches(v, u); });
     return { nm, col: SSN_DCOL[nm], daily, total: daily.reduce((a, v) => a + (v || 0), 0), has: daily.some(v => v != null) };
   }).filter(d => d.has && STATE.visibleModels[d.nm.toLowerCase()] !== false);
   const counts = {}; members.forEach(m => counts[m.src] = (counts[m.src] || 0) + 1);
-  return { dates, n, span, members, dets, srcs, counts, byId: new Map(members.map(m => [m.id, m])) };
+  return { dates, n, span, need, members, dets, srcs, counts, byId: new Map(members.map(m => [m.id, m])) };
 }
 
 const SSN_AXIS_PAD = 0.5; // swarm axis runs this far past P90 (0.5 = 50%)
