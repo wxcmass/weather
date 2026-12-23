@@ -7535,6 +7535,8 @@ document.addEventListener('visibilitychange', () => {
 /* ======================== BUFR-STYLE MODEL PRECIP COMPARISON ======================== */
 const BUFR_WINDOWS = [48, 84, 120, 168, 240];
 const BUFR_MAX_ROWS = 12; // newest runs listed, all visible models combined
+const BUFR_ROWS_PER_MODEL = 3; // newest runs listed per model in 48h/84h views (4 models)
+const BUFR_ROWS_PER_MODEL_LONG = 4; // same, for 120h+ views where RRFS is hidden (3 models)
 const BUFR_DET_MODELS = [['ECMWF', 'ecmwf_ifs025', 'ecmwf'], ['GFS', 'gfs_seamless', 'gfs'], ['RRFS', 'ncep_rrfs_conus', 'rrfs'], ['NBM', 'ncep_nbm_conus', 'nbm']];
 const BUFR_Y_MAX = 0.5; // fixed shared hourly scale: 0–0.50 in/h L.E. (taller bars are clipped and capped)
 // "Main" precip events get a bracket + total above them. An event is a run of wet hours; dry gaps up to
@@ -8061,7 +8063,11 @@ function renderBufrComparison() {
   });
 
   // Keep only the newest runs that actually have data
-  const shown = rows.filter(r => r.validCount > 0).slice(0, BUFR_MAX_ROWS);
+  // Cap each model separately so all get equal representation (rows are already newest first)
+  const perModel = {}, perModelMax = hoursCount <= 84 ? BUFR_ROWS_PER_MODEL : BUFR_ROWS_PER_MODEL_LONG;
+  const shown = rows.filter(r => r.validCount > 0)
+    .filter(r => (perModel[r.modelKey] = (perModel[r.modelKey] || 0) + 1) <= perModelMax)
+    .slice(0, BUFR_MAX_ROWS);
   rows.length = 0;
   rows.push(...shown);
   if (BUFR_STATE.group) {
