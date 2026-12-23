@@ -5129,16 +5129,21 @@ function ssnBuild(nDays = CONFIG.FORECAST_DAYS, only = null) {
   return { dates, n, span, members, dets, srcs, counts, byId: new Map(members.map(m => [m.id, m])) };
 }
 
+const SSN_AXIS_PAD = 0.5; // swarm axis runs this far past P90 (0.5 = 50%)
 function ssnSwarm(M, rows, dets, ghosts = []) {
-  const gh = ghosts.length ? 40 : 0, W = 900, H = 250 + gh, L = 28, R = 28, top = 58, histH = 26, ph = 250 - 28 - histH - top, cy = top + ph / 2, pw = W - L - R;
+  const gh = ghosts.length ? 40 : 0, W = 900, H = 250 + gh, L = 28, top = 58, histH = 26, ph = 250 - 28 - histH - top, cy = top + ph / 2;
   const tot = rows.map(r => r.S), sorted = [...tot].sort((a, b) => a - b), mx = Math.max(1e-6, ...tot, ...dets.map(d => d.total));
-  const step = mx <= 2 ? .5 : mx <= 6 ? 1 : mx <= 12 ? 2 : mx <= 30 ? 5 : mx <= 60 ? 10 : 20, xMax = Math.max(step * 2, Math.ceil(mx / step) * step), sq = v => Math.sqrt(Math.max(0, Math.min(v, xMax)) / xMax), X = v => L + sq(v) * pw; // square-root axis: spreads the crowded low end
+  const step = mx <= 2 ? .5 : mx <= 6 ? 1 : mx <= 12 ? 2 : mx <= 30 ? 5 : mx <= 60 ? 10 : 20, fullMax = Math.max(step * 2, Math.ceil(mx / step) * step);
+  // Axis ends a set margin past P90 so a few outliers don't stretch the plot (never below 2 in, never hides the mean)
+  const cap = Math.max(2, stmWQ(rows, 'S', .9) * (1 + SSN_AXIS_PAD), stmWMean(rows, 'S') * 1.15), xMax = Math.min(fullMax, cap);
+  const over = rows.filter(x => x.S > xMax + 1e-9).sort((a, b) => b.S - a.S), clipped = over.length > 0 || dets.some(d => d.total > xMax + 1e-9);
+  const R = clipped ? 94 : 28, pw = W - L - R, sq = v => Math.sqrt(Math.max(0, Math.min(v, xMax)) / xMax), X = v => L + sq(v) * pw; // square-root axis: spreads the crowded low end
   const q10 = stmWQ(rows, 'S', .1), q25 = stmWQ(rows, 'S', .25), q75 = stmWQ(rows, 'S', .75), med = stmWQ(rows, 'S', .5), q90 = stmWQ(rows, 'S', .9), mu = stmWMean(rows, 'S');
   const pMin = sorted[0] || 0, pMax = sorted[sorted.length - 1] || 0;
 
   // Background density histogram strip along the bottom of the swarm plot
   const bins = 24, binCounts = new Array(bins).fill(0);
-  tot.forEach(v => {
+  tot.filter(v => v <= xMax + 1e-9).forEach(v => {
     const idx = Math.min(bins - 1, Math.max(0, Math.floor(sq(v) * bins)));
     binCounts[idx]++;
   });
@@ -5180,7 +5185,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
     if (!bucket) { bucket = []; grid.set(key, bucket); }
     bucket.push(p);
   };
-  [...rows].sort((a, b) => a.S - b.S).forEach(rw => {
+  rows.filter(x => x.S <= xMax + 1e-9).sort((a, b) => a.S - b.S).forEach(rw => {
     const m = rw.m, x0 = X(rw.S); let done = false;
     for (let c = 0; c < 40 && !done; c++) for (let k = 0; k <= maxK && !done; k++) {
       const x = x0 + c * r * .9, y = cy + (k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * s);
@@ -5193,7 +5198,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
   let ghostSvg = '';
   if (ghosts.length) {
     const sTop = histYBase + 6, sH = gh - 8, gy = sTop + sH / 2, gMaxK = Math.floor((sH / 2 - r - 1) / s) * 2, gp = [];
-    [...ghosts].sort((p, q) => p.S - q.S).forEach(gd => {
+    ghosts.filter(x => x.S <= xMax + 1e-9).sort((p, q) => p.S - q.S).forEach(gd => {
       const x0 = X(gd.S); let done = false;
       for (let c = 0; c < 60 && !done; c++) for (let k = 0; k <= gMaxK && !done; k++) {
         const x = x0 + c * r * .9, y = gy + (k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * s);
@@ -5203,7 +5208,7 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
     });
     const gNames = [...new Set(ghosts.map(q => q.m.src))].join(' + ');
     ghostSvg = `<rect x="${L}" y="${sTop}" width="${pw}" height="${sH}" rx="5" fill="#f8fafc" stroke="#e2e8f0" stroke-dasharray="3 3"/>`
-      + `<text x="${W - R - 8}" y="${sTop + 11}" text-anchor="end" font-size="9.5" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="3" paint-order="stroke" font-family="JetBrains Mono,monospace">${escapeHtml(gNames)} · partial window · not counted</text>`
+      + `<text x="${W - R - 8}" y="${sTop + 11}" text-anchor="end" font-size="9.5" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="3" paint-order="stroke" font-family="JetBrains Mono,monospace">${escapeHtml(gNames)} · partial window · not counted${ghosts.some(x => x.S > xMax + 1e-9) ? ` · ${ghosts.filter(x => x.S > xMax + 1e-9).length} off scale` : ''}</text>`
       + gp.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r - .6}" fill="${p.gd.m.col}" fill-opacity=".08" stroke="${p.gd.m.col}" stroke-width="1.4" stroke-dasharray="2.2 1.8" opacity=".9"><title>${escapeHtml(p.gd.m.label)}${ssnRunTag(p.gd.m.src, false)} · at least ${ssnF2(p.gd.S)} in so far (${p.gd.k} of ${p.gd.n} days) · not counted in the stats</title></circle>`).join('');
   }
   let g = '';
@@ -5220,10 +5225,11 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
   }).join('');
   const lane = { RRFS: cy - ph * .38, NBM: cy - ph * .26, ECMWF: cy + ph * .28, GFS: cy + ph * .40 };
   const dia = dets.map(d => {
-    const x = X(d.total), y = lane[d.nm], left = x > W - R - 80;
+    const off = d.total > xMax + 1e-9, x = off ? W - 16 : X(d.total), y = lane[d.nm], left = x > W - R - 80;
     const look = d.partial ? `fill="#fff" stroke="${d.col}" stroke-width="2.2" stroke-dasharray="3 2"` : `fill="${d.col}" stroke="#0f172a" stroke-width="1.8"`;
     const tag = d.partial ? `<text x="${left ? x - 11 : x + 11}" y="${y + 3.5}" text-anchor="${left ? 'end' : 'start'}" font-size="10" font-weight="700" fill="#334155" stroke="#f8fafc" stroke-width="3" paint-order="stroke">${escapeHtml(d.nm)} partial</text>` : '';
-    return `<g><polygon points="${x},${y - 7.5} ${x + 7.5},${y} ${x},${y + 7.5} ${x - 7.5},${y}" ${look} stroke-linejoin="miter"><title>${escapeHtml(d.nm)} Det${ssnRunTag(d.nm, false)} · ${ssnF(d.total)} in${d.partial ? ' · partial: does not cover every day shown' : ''}</title></polygon>${tag}</g>`;
+    const offTag = off ? `<text x="${x - 11}" y="${y + 3.5}" text-anchor="end" font-size="10" font-weight="700" fill="#334155" font-family="JetBrains Mono,monospace">${ssnF(d.total)}″</text>` : '';
+    return `<g><polygon points="${x},${y - 7.5} ${x + 7.5},${y} ${x},${y + 7.5} ${x - 7.5},${y}" ${look} stroke-linejoin="miter"><title>${escapeHtml(d.nm)} Det${ssnRunTag(d.nm, false)} · ${ssnF(d.total)} in${d.partial ? ' · partial: does not cover every day shown' : ''}</title></polygon>${off ? offTag : tag}</g>`;
   }).join('');
   // Threshold zones: soft amber bands (1-3, 3-6, 6+) with small flag labels in a strip above the plot
   const thrs = [1, 3, 6].filter(t => t < xMax - 1e-9), pillH = 16, rowY = [5, 24], usedP = [[], []];
@@ -5236,12 +5242,16 @@ function ssnSwarm(M, rows, dets, ghosts = []) {
     const ry = rowY[row];
     return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${ry + pillH}" y2="${top + ph}" stroke="#94a3b8" stroke-opacity=".5" stroke-dasharray="2 4" stroke-width="1"/><rect x="${px.toFixed(1)}" y="${ry}" width="${w}" height="${pillH}" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/><text x="${(px + 9).toFixed(1)}" y="${ry + 11.2}" font-size="10" font-family="JetBrains Mono,monospace"><tspan font-weight="700" fill="#92400e">${lbl}</tspan><tspan dx="6" font-weight="600" fill="#b45309">${pct}</tspan></text>`;
   }).join('');
+  // Off-scale gutter: counts the members past the end of the axis (they stay in every stat)
+  const gx = W - R + 14, gw = W - 4 - gx, gmid = gx + gw / 2;
+  const overTip = over.slice(0, 15).map(x => `${x.m.label}: ${ssnF(x.S)} in`).join('\n') + (over.length > 15 ? `\n+ ${over.length - 15} more` : '');
+  const overSvg = !clipped ? '' : `<g><rect x="${gx}" y="${top}" width="${gw}" height="${ph}" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="3 3"/>${over.length ? `<title>${escapeHtml(overTip)}</title><g text-anchor="middle" font-family="JetBrains Mono,monospace" fill="#334155"><text x="${gmid}" y="${cy - 8}" font-size="16" font-weight="700">+${over.length}</text><text x="${gmid}" y="${cy + 6}" font-size="9.5">member${over.length === 1 ? '' : 's'}</text><text x="${gmid}" y="${cy + 18}" font-size="9.5">over ${ssnF(xMax)}″</text></g>` : ''}</g>`;
   const xMed = X(med), xMean = X(mu);
   const medLabelX = Math.max(L + 36, Math.min(W - R - 38, xMed));
   const meanLabelX = Math.max(L + 36, Math.min(W - R - 38, Math.abs(xMean - medLabelX) < 76 ? (xMean >= medLabelX ? xMean + 44 : xMean - 44) : xMean));
   const iqrW = Math.max(2, X(q75) - X(q25));
 
-  return { q10, q25, q75, med, mean: mu, q90, min: pMin, max: pMax, svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ensemble member snowfall totals">
+  return { q10, q25, q75, med, mean: mu, q90, min: pMin, max: pMax, xMax, over: over.length, svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ensemble member snowfall totals">
 <line x1="${X(q10)}" x2="${X(q90)}" y1="${cy}" y2="${cy}" stroke="#475569" stroke-width="1.5"/>
 <path d="M${X(q10)} ${cy-ph*.28}v${ph*.56}M${X(q90)} ${cy-ph*.28}v${ph*.56}" stroke="#475569" stroke-width="1.5" fill="none"/>
 <rect x="${X(q25)}" y="${top}" width="${iqrW}" height="${ph}" rx="3" fill="#cbd5e1" fill-opacity=".55" stroke="#1e293b" stroke-width="1.1"/>
@@ -5251,7 +5261,7 @@ ${histSvg}
 <text x="${meanLabelX}" y="${top - 10}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="JetBrains Mono,monospace">AVG ${ssnF(mu)}"</text>
 <line x1="${xMed}" x2="${xMed}" y1="${top - 5}" y2="${histYBase}" stroke="#0f172a" stroke-width="2.1"/>
 <text x="${medLabelX}" y="${top - 10}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="JetBrains Mono,monospace">MED ${ssnF(med)}"</text>
-${ghostSvg}${dots}${dia}<path d="M${xMean} ${cy-7}l7 7-7 7-7-7z" fill="#fff" stroke="#020617" stroke-width="1.6" pointer-events="none"/></svg>` };
+${overSvg}${ghostSvg}${dots}${dia}<path d="M${xMean} ${cy-7}l7 7-7 7-7-7z" fill="#fff" stroke="#020617" stroke-width="1.6" pointer-events="none"/></svg>` };
 }
 
 function stmSwarmCard() {
@@ -5283,7 +5293,7 @@ function stmSwarmCard() {
   const ladder = `<div class="ssn-pct-row">${[['Min', sw.min, ''], ['P10', sw.q10, ''], ['Q25', sw.q25, ''], ['Med', sw.med, 'hi'], ['Mean', sw.mean, 'hi'], ['Q75', sw.q75, ''], ['P90', sw.q90, '']].map(([l, v, c]) => `<div class="ssn-pct-cell ${c}"><span>${l}</span><b>${ssnF(v)}"</b></div>`).join('')}</div>`;
   const strip = `<div class="ssn-strip"><div class="flex flex-wrap items-center justify-between gap-2 mb-2.5"><span class="ssn-cap">Odds of reaching each total · ${escapeHtml(scopeLbl)}</span><span class="ssn-mono text-[11px] text-slate-600">≥1 in: ${M.srcs.map(s => { const r = rows.filter(x => x.m.src === s.s), c = r.filter(x => x.S >= 1 - 1e-9).length; return `${s.s} ${c}/${r.length} (${r.length ? Math.round(c / r.length * 100) : 0}%)`; }).join(' · ')}</span></div>
 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">${[.1, 1, 3, 6, 10].map(t => { const c = rows.filter(r => r.S >= t - 1e-9).length, p = stmBal(rows, 'S', t, M.srcs), pct = Math.round(p * 100); return `<div class="ssn-ex ${t === .1 ? 'ssn-ex-on' : t === 1 ? 'ssn-ex-key' : ''}"><div class="flex justify-between font-bold text-xs"><span>≥ ${t} in</span><span class="ssn-mono">${pct}%</span></div><div class="ssn-ex-bar"><i style="width:${Math.max(pct, pct > 0 ? 3 : 0)}%"></i></div><div class="ssn-mono text-[10.5px] opacity-80">${c}/${N} mbrs</div></div>`; }).join('')}</div></div>`;
-  root.innerHTML = `<div class="ssn-head"><div class="flex items-start gap-2.5 min-w-0"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Member Snowfall Spread [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">${N} members</span>${exChip}</div><p class="ssn-sub">Each dot is one ensemble member's snow total for the period you pick. Shaded zones mark the 1, 3 and 6 in storm-window thresholds, with the share of members reaching each. The axis is square-root scaled so the crowded low end stays readable. Diamonds are deterministic runs.${exNote}</p></div></div><div class="stm-chips" role="group" aria-label="Period">${chips}</div></div>
+  root.innerHTML = `<div class="ssn-head"><div class="flex items-start gap-2.5 min-w-0"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Member Snowfall Spread [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">${N} members</span>${exChip}</div><p class="ssn-sub">Each dot is one ensemble member's snow total for the period you pick. Shaded zones mark the 1, 3 and 6 in storm-window thresholds, with the share of members reaching each. The axis is square-root scaled so the crowded low end stays readable.${sw.over ? ` It stops at ${ssnF(sw.xMax)} in; ${sw.over} higher member${sw.over === 1 ? ' is' : 's are'} counted at the right edge and still included in every stat.` : ''} Diamonds are deterministic runs.${exNote}</p></div></div><div class="stm-chips" role="group" aria-label="Period">${chips}</div></div>
 <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-1"><div class="flex flex-wrap items-center gap-3 font-semibold">${M.srcs.map(s => exMap.has(s.s) ? `<span><i class="ssn-dotk" style="background:#fff;border:1.5px dashed ${s.col};box-sizing:border-box"></i>${s.s} <span class="font-normal text-slate-500">(${ghosts.some(q => q.m.src === s.s) ? 'partial, not counted' : 'excluded'})</span></span>` : `<span><i class="ssn-dotk" style="background:${s.col}"></i>${s.s}</span>`).join('')}<span class="text-slate-300">|</span>${M.dets.map(d => `<span><i class="ssn-dia" style="background:${d.col};border:1.5px solid #0f172a;box-sizing:border-box"></i>${d.nm} Det</span>`).join('')}</div><span class="ssn-mono text-[11px] text-slate-600">${escapeHtml(scopeLbl)} · Max ${ssnF(sw.max)}"</span></div>
 <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 py-2 text-[11.5px] text-slate-600 font-medium"><span class="inline-flex items-center gap-1.5"><span class="w-3 h-3.5 rounded-[3px] bg-slate-300/65 border border-slate-800 inline-block"></span>25–75% IQR</span><span class="inline-flex items-center gap-1.5"><span class="inline-flex flex-col items-center justify-between h-3.5 w-3"><span class="w-2.5 h-[1.5px] bg-slate-600"></span><span class="w-[1.5px] h-full bg-slate-600"></span><span class="w-2.5 h-[1.5px] bg-slate-600"></span></span>10–90%</span><span class="inline-flex items-center gap-1.5"><span class="w-3 h-[2px] bg-slate-950 rounded-full inline-block"></span>Median</span><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rotate-45 bg-white border-[1.5px] border-slate-950 inline-block"></span>Mean</span></div>
 <div class="ssn-swarm">${sw.svg}${ladder}<div class="ssn-note">${fm}</div></div>
@@ -5331,7 +5341,7 @@ function ssnMatrix() {
   const per = M.srcs.map(s => { const v = M.members.filter(m => m.src === s.s).map(pick).filter(x => x != null); return { name: s.name, col: s.col, n: v.length, k: ssnGE(v, c.thr) }; }).filter(p => p.n);
   const wtd = all.length ? k / all.length : 0, sv = all.slice().sort((a, b) => a - b);
   root.innerHTML = `<div class="ssn-head"><div><div class="flex flex-wrap items-center gap-2"><h2 class="text-base sm:text-lg font-bold text-slate-900">Blended Ensemble | Daily Exceedance &amp; Cumulative Odds [in]</h2><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap">Blended · ${N} members (pooled)</span></div><p class="ssn-sub">Pooled-member probability of reaching each depth threshold per day (systems that end early drop out of later days). Click any card or cell to inspect member counts &amp; EPS / AIFS / GEFS / GOOGLE split.</p></div></div>
-<div class="ssn-cap mb-2">Cumulative period total odds (${M.span}-day member sum · every member pooled)</div><div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">${cum}</div>${ssnTable(M.members)}
+<div class="ssn-cap mb-2">Cumulative period total odds (${M.span}-day member sum · every member pooled)</div><div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">${cum}</div>${ssnTable(M.members, M)}
 <div class="ssn-detail"><b class="text-slate-900">${ttl}</b><span class="ssn-chip ssn-chip-blue">Pooled: ${Math.round(wtd * 100)}% (${k}/${all.length} members)</span>${per.map(p => `<span class="ssn-chip" style="border-color:${p.col};color:${p.col};background:#fff"><i class="w-1.5 h-1.5 rounded-full" style="background:${p.col}"></i>${p.name}: ${Math.round(p.k / p.n * 100)}% (${p.k}/${p.n})</span>`).join('')}<span class="ssn-mono text-[11px] text-slate-600 ml-auto">Mean <b>${ssnF(ssnMean(all))}"</b> · P90 <b>${ssnF(ssnQ(sv, .9))}"</b></span></div>`;
 }
 
