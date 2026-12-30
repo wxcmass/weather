@@ -584,7 +584,7 @@ section{max-width:100%!important}
 <span class="inline-flex items-center gap-1.5 font-medium"><span class="inline-flex flex-col items-center justify-between h-3.5 w-3"><span class="w-2.5 h-[2px] bg-blue-600"></span><span class="w-[2px] h-full bg-blue-600"></span><span class="w-2.5 h-[2px] bg-blue-600"></span></span>10–90%</span>
 <span class="inline-flex items-center gap-1.5 font-medium"><span class="w-4 h-[2px] bg-black relative inline-flex items-center justify-center"><span class="w-2 h-2 border-2 border-black bg-white inline-block"></span></span>Ensemble Mean</span>
 <span class="inline-flex items-center gap-1.5 text-slate-600"><span class="w-4 border-t border-dashed border-slate-800 inline-block"></span>32°F Freezing</span>
-<span class="inline-flex items-center gap-1.5 text-rose-600" title="Average daily high/low for these dates over the last 6 years (Open-Meteo archive / ERA5), smoothed over 7 days"><span class="w-4 border-t-2 border-dashed border-rose-600 inline-block"></span>Historical Avg (6-yr)</span>
+<span class="inline-flex items-center gap-1.5 text-rose-600" title="Average daily high/low for these dates"><span class="w-4 border-t-2 border-dashed border-rose-600 inline-block"></span><span id="ens-climo-legend">Historical Avg</span></span>
 </div>
 <div id="ens-det-legend" class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-700">
 <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 ring-2 ring-white shadow"></span> ECMWF</span>
@@ -6168,23 +6168,22 @@ else { if (b) { b.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 ro
 syncUrlState(); renderEnsembleMeteogram();
 }
 
-/* ======================== HISTORICAL AVERAGE (6-YEAR CLIMATOLOGY) ========================
-   Replaces the old "Period Avg" line (which was just the mean of the forecast itself).
-   For each forecast date we average the daily high/low on that calendar date over the last 10 complete
-   years (Open-Meteo archive / ERA5 reanalysis), smoothed over 7 days. One ~48-day window per year is
-   fetched once, cached for 45 days per location, and routed through wx-shared.js so it is counted,
-   cached and paused when the daily budget runs low (about 35 API calls per location per month). */
+/* ======================== HISTORICAL AVERAGE (NOAA 30-YEAR NORMALS) ========================
+   Primary: NOAA NCEI 1991-2020 daily normals for the nearest suitable station, served by ACIS
+   (data.rcc-acis.org). One small request per location, cached for 45 days.
+   Fallback (outside the US, or ACIS unavailable): 6-year Open-Meteo archive / ERA5 average,
+   fitted with a quadratic curve so it draws as a smooth line. Cached for 1 day so NOAA is retried. */
 const CLIMO = { YEARS: 6, MIN_YEARS: 4, BEHIND: 3, AHEAD: 44, TTL_MS: 45 * 86400000, RETRY_MS: 30 * 60000 };
 const _climoMem = new Map(), _climoFail = new Map();
 let _climoBusy = null;
 const climoMD = iso => String(iso).slice(5, 10);
-const climoStorageKey = () => `wx_climo_v1_${Number(STATE.lat).toFixed(2)}_${Number(STATE.lon).toFixed(2)}`;
+const climoStorageKey = () => `wx_climo_v2_${Number(STATE.lat).toFixed(2)}_${Number(STATE.lon).toFixed(2)}`;
 function loadClimo() {
   const k = climoStorageKey();
   if (_climoMem.has(k)) return _climoMem.get(k);
   try {
     const r = JSON.parse(localStorage.getItem(k) || 'null');
-    if (r && r.hi && r.lo && (Date.now() - r.savedAt) < CLIMO.TTL_MS) { _climoMem.set(k, r); return r; }
+    if (r && r.hi && r.lo && (Date.now() - r.savedAt) < (r.station ? CLIMO.TTL_MS : 86400000)) { _climoMem.set(k, r); return r; }
   } catch (e) {}
   return null;
 }
@@ -6194,7 +6193,7 @@ function getClimoForDays(days) {
   const hi = days.map(d => c.hi[climoMD(d.date)] ?? null), lo = days.map(d => c.lo[climoMD(d.date)] ?? null);
   // Cached window no longer covers the displayed dates -> treat as missing so it refreshes.
   if (hi.filter(v => v != null).length < days.length * 0.8) return null;
-  return { hi, lo, years: c.years };
+  return { hi, lo, years: c.years, station: c.station };
 }
 function climoRequests() {
   const DAY = 86400000, now = Date.now(), t = new Date(now);
@@ -6209,7 +6208,51 @@ function climoRequests() {
   }
   return reqs;
 }
+async function buildNoaaNormals() {
+  const lat = Number(STATE.lat), lon = Number(STATE.lon), elevM = Number(STATE.rawData?.elevation);
+  const params = {
+    bbox: [lon - 0.5, lat - 0.4, lon + 0.5, lat + 0.4].map(v => v.toFixed(3)).join(','),
+    sdate: '2020-01-01', edate: '2020-12-31', // leap year, so Feb 29 is included
+    meta: 'name,ll,elev',
+    elems: [{ name: 'maxt', normal: '1' }, { name: 'mint', normal: '1' }]
+  };
+  const j = await dedupedFetchJson(`https://data.rcc-acis.org/MultiStnData?params=${encodeURIComponent(JSON.stringify(params))}`, {}, 20000);
+  const num = v => (v === 'M' || v === '' || v == null) ? null : (Number.isFinite(parseFloat(v)) ? parseFloat(v) : null);
+  let best = null;
+  (j?.data || []).forEach(st => {
+    const ll = st?.meta?.ll, rows = st?.data;
+    if (!ll || !Array.isArray(rows) || rows.length !== 366) return;
+    if (rows.filter(r => num(r[0]) != null && num(r[1]) != null).length < 365) return;
+    const km = Math.hypot((ll[1] - lat) * 111, (ll[0] - lon) * 111 * Math.cos(lat * Math.PI / 180));
+    const dz = Number.isFinite(elevM) && Number.isFinite(st.meta.elev) ? Math.abs(st.meta.elev * 0.3048 - elevM) : 0;
+    const score = km + dz / 10; // 100 m of elevation difference counts like 10 km of distance
+    if (!best || score < best.score) best = { score, name: st.meta.name, rows };
+  });
+  if (!best) return null;
+  const hi = {}, lo = {};
+  best.rows.forEach((r, i) => {
+    const k = climoMD(new Date(Date.UTC(2020, 0, 1 + i)).toISOString());
+    if (num(r[0]) != null) hi[k] = num(r[0]);
+    if (num(r[1]) != null) lo[k] = num(r[1]);
+  });
+  return { savedAt: Date.now(), years: 30, station: String(best.name), hi, lo };
+}
+// Least-squares quadratic through the noisy daily means (fallback only)
+function climoFit(raw) {
+  const pts = raw.map((v, x) => [x, v]).filter(p => p[1] != null);
+  if (pts.length < 3) return raw;
+  const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const S = [0, 0, 0, 0, 0], T = [0, 0, 0];
+  pts.forEach(([x, y]) => { const u = (x - mx) / 30; for (let k = 0; k < 5; k++) S[k] += u ** k; for (let k = 0; k < 3; k++) T[k] += y * u ** k; });
+  const M = [0, 1, 2].map(r => [S[r], S[r + 1], S[r + 2], T[r]]);
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; }
+  const b = M.map((r, i) => r[3] / r[i]);
+  return raw.map((v, x) => { const u = (x - mx) / 30; return v == null ? null : b[0] + b[1] * u + b[2] * u * u; });
+}
 async function buildClimatology() {
+  try { const noaa = await buildNoaaNormals(); if (noaa) return noaa; }
+  catch (e) { console.warn('NOAA normals unavailable, using ERA5 fallback:', e); }
+  if (RateLimitGuard.getLockout()) return null;
   const lat = STATE.lat, lon = STATE.lon, tzEnc = encodeURIComponent(STATE.tz), reqs = climoRequests();
   const acc = { hi: {}, lo: {} };
   const waitKey = climoStorageKey() + '_wait';
@@ -6233,12 +6276,8 @@ async function buildClimatology() {
   if (ok < CLIMO.MIN_YEARS) return null;
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const smooth = bucket => {
-    const raw = order.map(k => bucket[k] ? mean(bucket[k]) : null), out = {};
-    order.forEach((k, i) => {
-      const vals = [];
-      for (let j = i - 3; j <= i + 3; j++) if (raw[j] != null) vals.push(raw[j]);
-      if (vals.length) out[k] = Math.round(mean(vals) * 10) / 10;
-    });
+    const fit = climoFit(order.map(k => bucket[k] ? mean(bucket[k]) : null)), out = {};
+    order.forEach((k, i) => { if (fit[i] != null) out[k] = Math.round(fit[i] * 10) / 10; });
     return out;
   };
   return { savedAt: Date.now(), years: ok, hi: smooth(acc.hi), lo: smooth(acc.lo) };
@@ -6283,6 +6322,11 @@ if (mode !== 'low' && d.max) { vals.push(mode === 'both' ? d.max.p25 : d.max.p10
 if (mode !== 'high' && d.min) { vals.push(mode === 'both' ? d.min.p25 : d.min.p10, mode === 'both' ? d.min.p75 : d.min.p90); if (STATE.showDetOverlay) { [['ecmwf', dets.ecmwfMin[i]], ['gfs', dets.gfsMin[i]], ['rrfs', dets.rrfsMin[i]], ['nbm', dets.nbmMin[i]]].forEach(([k, v]) => { if (STATE.visibleModels[k] && v != null) vals.push(v); }); } }
 });
 const climo = getClimoForDays(days);
+const climoLegend = document.getElementById('ens-climo-legend');
+if (climoLegend) {
+  climoLegend.textContent = !climo ? 'Historical Avg' : climo.station ? 'NOAA Normal (1991–2020)' : `Recent Avg (${climo.years}-yr, smoothed)`;
+  climoLegend.parentElement.title = !climo ? 'Average daily high/low for these dates' : climo.station ? `NOAA 30-year daily normals, station: ${climo.station}` : 'Open-Meteo archive / ERA5 average, curve-fitted';
+}
 if (!climo) ensureClimatology();
 else { if (mode !== 'low') climo.hi.forEach(v => { if (v != null) vals.push(v); }); if (mode !== 'high') climo.lo.forEach(v => { if (v != null) vals.push(v); }); }
 const rawMin = Math.min(...vals), rawMax = Math.max(...vals);
@@ -6327,7 +6371,6 @@ ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]
 let pen = false;
 pts.forEach(p => { if (!p) { pen = false; return; } if (!pen) { ctx.moveTo(p[0], p[1]); pen = true; } else ctx.lineTo(p[0], p[1]); });
 ctx.stroke(); ctx.setLineDash([]);
-ctx.fillStyle = color; pts.forEach(p => { if (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 2.2, 0, Math.PI * 2); ctx.fill(); } });
 const avg = valid.reduce((a, b) => a + b, 0) / valid.length, ly = margin.top + 9 + labelSlot * 15;
 ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(margin.left + plotW - 128, ly - 8, 124, 13);
 ctx.fillStyle = color; ctx.font = '700 10px "Inter", sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
