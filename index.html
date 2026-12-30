@@ -2904,6 +2904,26 @@ async function saveEnsembleCache(epsParsed, aifsParsed, gefsParsed, runSigs = {}
   _memEnsembleCache.set(key, existing);
   if (writes.length) await Promise.all(writes);
 }
+/* Today's date (YYYY-MM-DD) in the selected location's time zone */
+function locationToday() { return getLocationNowIsoHour().slice(0, 10); }
+/* A cached feed saved before midnight still starts on yesterday: drop those days */
+function dropPastDays(p) {
+if (!p?.dates) return p;
+const today = locationToday(), k = p.dates.findIndex(d => d >= today);
+if (k === 0) return p;
+if (k < 0) return null;
+const cut = a => Array.isArray(a) ? a.slice(k) : a;
+const res = summarizeEnsembleMatrices(p.dates.slice(k), cut(p.maxM), cut(p.minM), cut(p.rainM), cut(p.snowM), p.snowUnit || 'inch');
+res.memberKeys = p.memberKeys || null;
+return res;
+}
+/* True when a cache entry was saved on an earlier day and still starts in the past */
+function startsBeforeToday(entry) {
+const first = entry?.parsed?.dates?.[0] || entry?.data?.daily?.time?.[0];
+if (!first || first >= locationToday()) return false;
+const day = ts => new Date(ts).toLocaleDateString('en-US', { timeZone: STATE.tz });
+return !entry.savedAt || day(entry.savedAt) !== day(Date.now());
+}
 function hydrateCachedEnsemble(entry) {
 if (!entry) return null;
 if (entry.parsed?.dates && entry.parsed?.maxM && entry.parsed?.minM) {
@@ -2916,9 +2936,9 @@ entry.parsed.snowM || [],
 entry.parsed.snowUnit || 'inch'
 );
 res.memberKeys = entry.parsed.memberKeys || null;
-return res;
+return dropPastDays(res);
 }
-if (entry.data?.daily?.time) return parseEnsemblePayload(entry.data);
+if (entry.data?.daily?.time) return dropPastDays(parseEnsemblePayload(entry.data));
 return null;
 }
 
@@ -3196,10 +3216,10 @@ function evaluateFeedNeeds(runsMeta, cacheSnapshot, isManualRefresh = false) {
   const needDet = !cacheSnapshot.hasDet || ecmwfCheck.shouldFetch || gfsCheck.shouldFetch;
   const needRrfs = (!cacheSnapshot.rrfs84Rec && !cacheSnapshot.rrfsSlRec) ? canRetryMissing('rrfs') : rrfsCheck.shouldFetch;
   const needNbm = !cacheSnapshot.nbmRec ? canRetryMissing('nbm') : nbmCheck.shouldFetch;
-  const needEps = !cacheSnapshot.epsParsed ? canRetryMissing('eps') : epsCheck.shouldFetch;
-  const needAifs = !cacheSnapshot.aifsParsed ? canRetryMissing('aifs') : aifsCheck.shouldFetch;
-  const needGefs = !cacheSnapshot.gefsParsed ? canRetryMissing('gefs') : gefsCheck.shouldFetch;
-  const needWn2 = !cacheSnapshot.wn2Parsed ? canRetryMissing('wn2') : wn2Check.shouldFetch;
+  const needEps = startsBeforeToday(cacheSnapshot.epsEntry) || (!cacheSnapshot.epsParsed ? canRetryMissing('eps') : epsCheck.shouldFetch);
+  const needAifs = startsBeforeToday(cacheSnapshot.aifsEntry) || (!cacheSnapshot.aifsParsed ? canRetryMissing('aifs') : aifsCheck.shouldFetch);
+  const needGefs = startsBeforeToday(cacheSnapshot.gefsEntry) || (!cacheSnapshot.gefsParsed ? canRetryMissing('gefs') : gefsCheck.shouldFetch);
+  const needWn2 = startsBeforeToday(cacheSnapshot.wn2Entry) || (!cacheSnapshot.wn2Parsed ? canRetryMissing('wn2') : wn2Check.shouldFetch);
 
   const checks = [ecmwfCheck, gfsCheck, rrfsCheck, nbmCheck, epsCheck, aifsCheck, gefsCheck, wn2Check];
   const anyPendingPropagation = checks.some(c => c.isPendingPropagation);
@@ -4107,6 +4127,8 @@ return out;
 
 function buildDetPrecipSeries(n, mode, cum) {
 const D = STATE.rawData.daily, cl = STATE.rawData._cleanRrfs, clN = STATE.rawData._cleanNbm || { rain: [], snow: [] }, SU = STATE.snowUnits;
+const detIdx = new Map((D.time || []).map((t, i) => [t, i]));
+const dates = STATE.ensembleData[STATE.ensembleModel]?.days?.map(d => d.date) || D.time || [];
 return [
 ['ECMWF', '#0066ff', D.rain_sum_ecmwf_ifs025, D.snowfall_sum_ecmwf_ifs025, SU.ecmwf, 'ecmwf', D.temperature_2m_max_ecmwf_ifs025, D.temperature_2m_min_ecmwf_ifs025],
 ['GFS', '#ff6a00', D.rain_sum_gfs_seamless, D.snowfall_sum_gfs_seamless, SU.gfs, 'gfs', D.temperature_2m_max_gfs_seamless, D.temperature_2m_min_gfs_seamless],
@@ -4116,7 +4138,8 @@ return [
 let rn = 0, dead = false;
 return {
 nm, col,
-v: Array.from({ length: n }, (_, i) => {
+v: Array.from({ length: n }, (_, col) => {
+const i = detIdx.get(dates[col]);
 const r1 = Rr?.[i], s1 = Ss?.[i] == null ? null : snowValueToInches(Ss[i], u);
 const _hi = Mx?.[i], _lo = Mn?.[i];
 const tMean1 = (_hi != null && _lo != null && Number.isFinite(Number(_hi)) && Number.isFinite(Number(_lo))) ? (Number(_hi) + Number(_lo)) / 2 : null; // same temperature-aware SLR as the ensemble boxes
@@ -6246,11 +6269,13 @@ const _mt = document.getElementById('ens-meteogram-title'); if (_mt) _mt.textCon
 const _mb = document.getElementById('ens-member-badge'); if (_mb) { _mb.textContent = `${ens.memberCount}-Member Plume Active`; _mb.className = 'font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0 whitespace-nowrap'; }
 const _ms = document.getElementById('ens-meteogram-subtitle'); if (_ms) _ms.innerHTML = `${count}-day Ensemble Probability Meteogram<br>${escapeHtml(buildEnsembleRunStamp())} · ${escapeHtml(STATE.locationName)}`;
 const daily = STATE.rawData.daily, cleanRrfs = STATE.rawData._cleanRrfs, cleanNbm = STATE.rawData._cleanNbm || { max: [], min: [] };
+const detIdx = new Map((daily.time || []).map((t, i) => [t, i]));
+const byDate = arr => days.map(d => arr?.[detIdx.get(d.date)] ?? null);
 const dets = {
-ecmwfMax: daily.temperature_2m_max_ecmwf_ifs025 || [], ecmwfMin: daily.temperature_2m_min_ecmwf_ifs025 || [],
-gfsMax: daily.temperature_2m_max_gfs_seamless || [], gfsMin: daily.temperature_2m_min_gfs_seamless || [],
-rrfsMax: cleanRrfs.max || [], rrfsMin: cleanRrfs.min || [],
-nbmMax: cleanNbm.max || [], nbmMin: cleanNbm.min || []
+ecmwfMax: byDate(daily.temperature_2m_max_ecmwf_ifs025), ecmwfMin: byDate(daily.temperature_2m_min_ecmwf_ifs025),
+gfsMax: byDate(daily.temperature_2m_max_gfs_seamless), gfsMin: byDate(daily.temperature_2m_min_gfs_seamless),
+rrfsMax: byDate(cleanRrfs.max), rrfsMin: byDate(cleanRrfs.min),
+nbmMax: byDate(cleanNbm.max), nbmMin: byDate(cleanNbm.min)
 };
 const vals = [32];
 days.forEach((d, i) => {
