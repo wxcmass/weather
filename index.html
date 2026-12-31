@@ -1813,7 +1813,7 @@ if (STATE.hourlyZoomHours !== 84) p.set('hz', String(STATE.hourlyZoomHours));
 if (STATE.memberDiagMetric && STATE.memberDiagMetric !== 'liq') p.set('dmet', STATE.memberDiagMetric);
 if (STATE.memberDiagHorizon === 7) p.set('dh', '7');
 const activeM = Object.entries(STATE.visibleModels).filter(([, v]) => v).map(([k]) => k).join(',');
-if (activeM !== 'ecmwf,gfs,rrfs,nbm') p.set('m', activeM);
+if (activeM !== 'ecmwf,gfs,rrfs,nbm') p.set('m', activeM || 'none');
 const qs = p.toString();
 window.history.replaceState(null, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
 } catch (e) {}
@@ -1842,7 +1842,7 @@ STATE.stationId = 'LOCAL'; STATE.stationName = STATE.locationName;
 } else if (loc && PRESET_LOCATIONS[loc]) {
 const pr = PRESET_LOCATIONS[loc];
 STATE.locationKey = pr.key; STATE.locationName = pr.name; STATE.lat = pr.lat; STATE.lon = pr.lon; STATE.tz = pr.tz;
-STATE.countryCode = pr.countryCode; STATE.stationId = pr.station; STATE.stationName = pr.stationName;
+STATE.countryCode = pr.countryCode; STATE.stationId = pr.station; STATE.stationName = pr.stationName; STATE.nwsOffice = pr.nwsOffice || null;
 }
 // Horizon is fixed at 14d (CONFIG.FORECAST_DAYS); any old ?h= link param is ignored.
 const ens = p.get('ens'); if (ens === 'ecmwf_eps' || ens === 'aifs_ens' || ens === 'gefs' || ens === 'weathernext2' || ens === 'blended') STATE.ensembleModel = ens;
@@ -1855,7 +1855,8 @@ const hz = Number(p.get('hz')); if (hz === 24 || hz === 48 || hz === 84) STATE.h
 const dmet = p.get('dmet'); if (dmet === 'liq' || dmet === 'snow' || dmet === 'rain') STATE.memberDiagMetric = dmet;
 const dh = Number(p.get('dh')); if (dh === 7 || dh === 14 || dh === 15) STATE.memberDiagHorizon = dh === 7 ? 7 : CONFIG.FORECAST_DAYS;
 const m = p.get('m');
-if (m) { const list = m.split(',').filter(k => ['ecmwf', 'gfs', 'rrfs', 'nbm'].includes(k)); if (list.length) STATE.visibleModels = { ecmwf: list.includes('ecmwf'), gfs: list.includes('gfs'), rrfs: list.includes('rrfs'), nbm: list.includes('nbm') }; }
+if (m === 'none') { STATE.visibleModels = { ecmwf: false, gfs: false, rrfs: false, nbm: false }; }
+else if (m) { const list = m.split(',').filter(k => ['ecmwf', 'gfs', 'rrfs', 'nbm'].includes(k)); if (list.length) STATE.visibleModels = { ecmwf: list.includes('ecmwf'), gfs: list.includes('gfs'), rrfs: list.includes('rrfs'), nbm: list.includes('nbm') }; }
 if (!latParam && !lonParam && !loc) {
   const savedLoc = WxCache.lsGet(SHARED_LOC_KEY);
   if (savedLoc && String(savedLoc.lat ?? '').trim() && String(savedLoc.lon ?? '').trim() && Number.isFinite(Number(savedLoc.lat)) && Number.isFinite(Number(savedLoc.lon)) && savedLoc.name) {
@@ -1863,7 +1864,7 @@ if (!latParam && !lonParam && !loc) {
     if (preset) {
       STATE.locationKey = preset.key; STATE.locationName = preset.name;
       STATE.lat = preset.lat; STATE.lon = preset.lon; STATE.tz = preset.tz;
-      STATE.countryCode = preset.countryCode; STATE.stationId = preset.station; STATE.stationName = preset.stationName;
+      STATE.countryCode = preset.countryCode; STATE.stationId = preset.station; STATE.stationName = preset.stationName; STATE.nwsOffice = preset.nwsOffice || null;
     } else {
       STATE.lat = Number(savedLoc.lat); STATE.lon = Number(savedLoc.lon);
       STATE.locationName = savedLoc.name;
@@ -1901,7 +1902,7 @@ function formatWindMph(v) { if (v === null || v === undefined || Number.isNaN(Nu
 function nwsTempToF(p) { if (!p || p.value === null || p.value === undefined || !Number.isFinite(Number(p.value))) return null; const v = Number(p.value); return String(p.unitCode || '').includes('degF') ? Math.round(v * 10) / 10 : Math.round((v * 9 / 5 + 32) * 10) / 10; }
 function nwsWindToMph(p) { if (!p || p.value === null || p.value === undefined || !Number.isFinite(Number(p.value))) return null; const v = Number(p.value); const u = String(p.unitCode || ''); if (u.includes('mi_h-1') || u.includes('mph')) return Math.round(v); if (u.includes('m_s-1')) return Math.round(v * 2.23694); if (u.includes('kt') || u.includes('kn')) return Math.round(v * 1.15078); return Math.round(v * 0.621371); }
 function degreesToCardinal(deg) { if (deg === null || deg === undefined || !Number.isFinite(Number(deg))) return ''; const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW']; const normDeg = ((Number(deg) % 360) + 360) % 360; return dirs[Math.round(normDeg / 22.5) % 16]; }
-// Heuristic snow-to-liquid ratio (NOT calibrated): warm/wet snow is denser, cold snow fluffier. Clamped 6–18; 10:1 when temperature is unknown.
+// Heuristic snow-to-liquid ratio (NOT calibrated): warm/wet snow is denser, cold snow fluffier. Clamped 4–22; 10:1 when temperature is unknown.
 function snowLiquidRatio(tempF, t700C = null, t850C = null, rh700 = null) {
 if (tempF == null || !Number.isFinite(Number(tempF))) return 10;
 const t = Number(tempF);
@@ -1979,7 +1980,7 @@ return { phase: 'rain', label: `Rain${twF != null ? ` (Tw ${Math.round(twF)}°F)
 }
 const hasExplicitRain = rainRaw != null || showersRaw != null;
 const r = (rainRaw || 0) + (showersRaw || 0);
-const sLiq = snowIn != null && snowIn > 0 ? snowIn / snowLiquidRatio(tempF) : (hasExplicitRain ? Math.max(0, q - r) : 0);
+const sLiq = snowIn != null && snowIn > 0 ? snowIn / snowLiquidRatio(tempF, aloft?.t700C ?? null, aloft?.t850C ?? null) : (hasExplicitRain ? Math.max(0, q - r) : 0);
 const marginal = twF != null && twF >= 30.5 && twF <= 34.5;
 const mixed = (r > 0.002 && sLiq > 0.002);
 if (mixed || (marginal && (sLiq > 0 || (tempF != null && tempF <= 35.5)))) {
@@ -2080,16 +2081,6 @@ if (sources.length === 1) return sources[0];
 const allDates = Array.from(new Set(sources.flatMap(s => s.dates))).sort();
 const maps = sources.map(s => new Map(s.dates.map((d, i) => [d, i])));
 const targetPerSys = mode === 'equal' ? Math.max(...sources.map(s => s.memberCount || 0), 1) : 0;
-const resampleRow = (vals, nOut) => {
-  const valid = vals.filter(v => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number).sort((a, b) => a - b);
-  if (!valid.length) return new Array(nOut).fill(null);
-  if (valid.length === nOut) return valid;
-  const out = new Array(nOut);
-  for (let i = 0; i < nOut; i++) {
-    out[i] = computeQuantile(valid, nOut === 1 ? 0.5 : i / (nOut - 1));
-  }
-  return out;
-};
 const mergeMat = key => allDates.map(d => {
 let row = [];
 sources.forEach((s, si) => {
@@ -2097,7 +2088,17 @@ const idx = maps[si].get(d);
 const k = s.memberCount || 0;
 const sMat = s[key];
 const rawRow = (idx !== undefined && sMat?.[idx]) ? sMat[idx] : new Array(k).fill(null);
-row = row.concat(mode === 'equal' ? resampleRow(rawRow, targetPerSys) : rawRow);
+if (mode === 'equal' && k > 0 && k !== targetPerSys) {
+  // Resample by nearest member index so max/min/rain/snow stay paired per member across variables
+  const out = new Array(targetPerSys);
+  for (let i = 0; i < targetPerSys; i++) {
+    const srcIdx = targetPerSys === 1 ? 0 : Math.min(k - 1, Math.round((i / (targetPerSys - 1)) * (k - 1)));
+    out[i] = rawRow[srcIdx] ?? null;
+  }
+  row = row.concat(out);
+} else {
+  row = row.concat(rawRow);
+}
 });
 return row;
 });
@@ -2318,7 +2319,8 @@ async function fetchOpenMeteoFallbackObs(lat, lon, tz, signal) {
 const fbKey = `wx_obs_fb_${CONFIG.CACHE_SCHEMA_VERSION}_${Number(lat).toFixed(3)}_${Number(lon).toFixed(3)}`;
 const cachedFb = WxCache.lsGet(fbKey);
 if (cachedFb && cachedFb.data && (Date.now() - cachedFb.savedAt) < CONFIG.OBS_FALLBACK_TTL_MS) {
-  return cachedFb.data;
+  const ageMin = cachedFb.savedAt ? Math.max(0, (Date.now() - cachedFb.savedAt) / 60000) : 0;
+  return { ...cachedFb.data, ageMin, timestamp: cachedFb.data.timestamp || (cachedFb.savedAt ? new Date(cachedFb.savedAt).toISOString() : null) };
 }
 const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=${encodeURIComponent(tz)}`;
 try {
@@ -2335,12 +2337,15 @@ windMph: cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m) : null,
 gustMph: cur.wind_gusts_10m != null ? Math.round(cur.wind_gusts_10m) : null,
 windDirDeg: cur.wind_direction_10m ?? null,
 description: wmoMap[cur.weather_code] || 'Current Conditions',
-timestamp: null, ageMin: 0, usable: true
+timestamp: new Date().toISOString(), ageMin: 0, usable: true
 };
 WxCache.lsSet(fbKey, { savedAt: Date.now(), data: obsObj });
 return obsObj;
 } catch (e) {
-if (cachedFb?.data) return cachedFb.data;
+if (cachedFb?.data) {
+  const ageMin = cachedFb.savedAt ? Math.max(0, (Date.now() - cachedFb.savedAt) / 60000) : Infinity;
+  return { ...cachedFb.data, ageMin, timestamp: cachedFb.data.timestamp || (cachedFb.savedAt ? new Date(cachedFb.savedAt).toISOString() : null) };
+}
 throw e;
 }
 }
@@ -2414,17 +2419,33 @@ let prev = null; try { const r = localStorage.getItem(key); if (r) prev = JSON.p
 if (!prev || (cur.cycleSig !== '0_0' && prev.cycleSig !== cur.cycleSig)) { try { if (prev && prev.cycleSig !== cur.cycleSig) localStorage.setItem(key + '_prev', JSON.stringify(prev)); localStorage.setItem(key, JSON.stringify(cur)); } catch (e) {} }
 let base = prev;
 if (base && base.cycleSig === cur.cycleSig) { try { const o = localStorage.getItem(key + '_prev'); if (o) base = JSON.parse(o); } catch (e) {} }
-const sumSlice = (arr) => (arr || []).slice(0, wd).reduce((acc, v) => acc + (v != null && Number.isFinite(v) ? Number(v) : 0), 0);
 if (!base || base.cycleSig === cur.cycleSig) STATE.runShiftComparison = { hasDelta: false, current: cur, windowDays: wd };
-else STATE.runShiftComparison = {
-hasDelta: true, current: cur, previous: base, windowDays: wd,
-dEcmwfHiF: (cur.ecmwfAvgHi != null && base.ecmwfAvgHi != null) ? cur.ecmwfAvgHi - base.ecmwfAvgHi : null,
-dGfsHiF: (cur.gfsAvgHi != null && base.gfsAvgHi != null) ? cur.gfsAvgHi - base.gfsAvgHi : null,
-dEcmwfRainIn: sumSlice(cur.eRain) - sumSlice(base.eRain),
-dGfsRainIn: sumSlice(cur.gRain) - sumSlice(base.gRain),
-dEcmwfSnowIn: sumSlice(cur.eSnow) - sumSlice(base.eSnow),
-dGfsSnowIn: sumSlice(cur.gSnow) - sumSlice(base.gSnow)
-};
+else {
+  const curDates = Array.isArray(cur.allDates) ? cur.allDates : cur.dates || [];
+  const baseDates = Array.isArray(base.allDates) ? base.allDates : base.dates || [];
+  const baseIdx = new Map(baseDates.map((dt, i) => [dt, i]));
+  const sharedDates = curDates.slice(0, wd).filter(dt => baseIdx.has(dt));
+  const alignedSumDelta = (cArr, bArr) => {
+    if (!sharedDates.length) return null;
+    let cSum = 0, bSum = 0;
+    for (const dt of sharedDates) {
+      const ci = curDates.indexOf(dt), bi = baseIdx.get(dt);
+      const cv = cArr?.[ci], bv = bArr?.[bi];
+      if (cv != null && Number.isFinite(Number(cv))) cSum += Number(cv);
+      if (bv != null && Number.isFinite(Number(bv))) bSum += Number(bv);
+    }
+    return cSum - bSum;
+  };
+  STATE.runShiftComparison = {
+    hasDelta: true, current: cur, previous: base, windowDays: sharedDates.length || wd,
+    dEcmwfHiF: (cur.ecmwfAvgHi != null && base.ecmwfAvgHi != null) ? cur.ecmwfAvgHi - base.ecmwfAvgHi : null,
+    dGfsHiF: (cur.gfsAvgHi != null && base.gfsAvgHi != null) ? cur.gfsAvgHi - base.gfsAvgHi : null,
+    dEcmwfRainIn: alignedSumDelta(cur.eRain, base.eRain),
+    dGfsRainIn: alignedSumDelta(cur.gRain, base.gRain),
+    dEcmwfSnowIn: alignedSumDelta(cur.eSnow, base.eSnow),
+    dGfsSnowIn: alignedSumDelta(cur.gSnow, base.gSnow)
+  };
+}
 }
 const ENS_SHIFT_SRC = [['EPS', 'ecmwf_eps'], ['AIFS', 'aifs_ens'], ['GEFS', 'gefs'], ['GOOGLE', 'weathernext2']];
 function ensAgree(items, tol, words) {
@@ -3432,6 +3453,14 @@ try {
               (payload?.daily?.[`temperature_2m_max_${modelId}`] || []).some(v => v != null) ||
               (payload?.hourly?.[`temperature_2m_${modelId}`] || []).some(v => v != null);
             const preserveModel = (target, srcObj, modelId) => {
+              for (const uSec of ['daily_units', 'hourly_units']) {
+                const srcU = srcObj?.[uSec];
+                if (!srcU || typeof srcU !== 'object') continue;
+                target[uSec] ||= {};
+                for (const k of Object.keys(srcU)) {
+                  if (k.endsWith(`_${modelId}`)) target[uSec][k] = srcU[k];
+                }
+              }
               for (const sec of ['daily', 'hourly']) {
                 const src = srcObj?.[sec], dst = target?.[sec];
                 if (!Array.isArray(src?.time) || !Array.isArray(dst?.time)) continue;
@@ -3580,6 +3609,7 @@ try {
             if (isManualRefresh && (rrfs84Payload || rrfsSlPayload)) staleNotes.push('RRFS (new run not served yet)');
             if (!rrfs84Payload && !rrfsSlPayload && !ctrl.signal.aborted && !RateLimitGuard.getLockout()) {
               const rrSl0 = await dedupedFetchJson(urls.rrfsSeamless, { signal: ctrl.signal });
+              if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
               if (rrSl0?.daily?.time?.length) {
                 changedFeeds.push('RRFS'); markFeedUpdated(locPrefix, 'rrfs');
                 rrfsSlPayload = rrSl0;
@@ -3589,6 +3619,7 @@ try {
           } else if (!rrfs84Payload && !rrfsSlPayload && !ctrl.signal.aborted && !RateLimitGuard.getLockout()) {
             // Only fall back to seamless RRFS when no cached RRFS payload exists at all
             const rrSl = await dedupedFetchJson(urls.rrfsSeamless, { signal: ctrl.signal });
+            if (ctrl.signal.aborted || gen !== STATE.fetchGeneration) return;
             if (rrSl?.daily?.time?.length) {
               if (!sameForecastContent(rrfsSlPayload, rrSl)) { changedFeeds.push('RRFS'); markFeedUpdated(locPrefix, 'rrfs'); }
               rrfsSlPayload = rrSl;
@@ -3638,10 +3669,10 @@ try {
     }
 
     await Promise.all(tasks);
-    if (freshPlan.needRrfs && !rrfs84Payload && !rrfsSlPayload) noteMissingFeedAttempt('rrfs');
-    if (freshPlan.needNbm && !nbmPayload) noteMissingFeedAttempt('nbm');
+    if (freshPlan.needRrfs && !rrfs84Payload && !rrfsSlPayload) noteMissingFeedAttempt('rrfs', locPrefix);
+    if (freshPlan.needNbm && !nbmPayload) noteMissingFeedAttempt('nbm', locPrefix);
     for (const cfg of ENSEMBLE_FETCH_CONFIG) {
-      if (freshPlan[cfg.planNeed] && !cfg.get()) noteMissingFeedAttempt(cfg.id);
+      if (freshPlan[cfg.planNeed] && !cfg.get()) noteMissingFeedAttempt(cfg.id, locPrefix);
     }
   });
 
@@ -4020,13 +4051,14 @@ if (d.max && d.min) {
 const loP = posNum(d.min.mean), hiP = posNum(d.max.mean), fzP = posNum(32);
 const spanW = Math.max(8, hiP - loP);
 const endP = Math.min(100, loP + spanW);
+const visW = Math.max(0, endP - loP);
 let segs = '';
 if (endP <= fzP) {
-segs = `<div class="absolute h-full rounded-full bg-blue-500" style="left:${loP.toFixed(1)}%;width:${spanW.toFixed(1)}%"></div>`;
+segs = `<div class="absolute h-full rounded-full bg-blue-500" style="left:${loP.toFixed(1)}%;width:${visW.toFixed(1)}%"></div>`;
 } else if (loP >= fzP) {
-segs = `<div class="absolute h-full rounded-full bg-amber-500" style="left:${loP.toFixed(1)}%;width:${spanW.toFixed(1)}%"></div>`;
+segs = `<div class="absolute h-full rounded-full bg-amber-500" style="left:${loP.toFixed(1)}%;width:${visW.toFixed(1)}%"></div>`;
 } else {
-const coldW = Math.max(2, fzP - loP), warmW = Math.max(2, endP - fzP);
+const coldW = Math.max(0, fzP - loP), warmW = Math.max(0, endP - fzP);
 segs = `<div class="absolute h-full rounded-l-full bg-blue-500" style="left:${loP.toFixed(1)}%;width:${coldW.toFixed(1)}%"></div><div class="absolute h-full rounded-r-full bg-amber-500" style="left:${fzP.toFixed(1)}%;width:${warmW.toFixed(1)}%"></div>`;
 }
 const tick = (32 >= tLo && 32 <= tHi)
@@ -4263,7 +4295,6 @@ active.forEach((d, idx) => {
 const offset = active.length === 1 ? 0 : (idx - (active.length - 1) / 2) * spread;
 const py = yFn(d.v[i]);
 ctx.save();
-ctx.shadowOffsetY = 1;
 ctx.fillStyle = d.col;
 ctx.strokeStyle = '#ffffff';
 ctx.lineWidth = 1.9;
@@ -4877,7 +4908,7 @@ function stmRows(M, a, b) {
   M.members.forEach(m => {
     let S = 0, R = 0, LS = 0, ok = 0, cnt = 0, ts = 0, tn = 0, ns = 0, nn = 0;
     for (let i = a; i <= b; i++) {
-      if (m.daily[i] != null) { S += m.daily[i]; LS += m.daily[i] / stmSwr(m, i); R += m.rain[i] || 0; ok = 1; cnt++; }
+      if (m.daily[i] != null || m.rain[i] != null) { const sv = m.daily[i] || 0; S += sv; LS += sv / stmSwr(m, i); R += m.rain[i] || 0; ok = 1; cnt++; }
       if (m.tmax[i] != null) { ts += m.tmax[i]; tn++; }
       if (m.tmin[i] != null) { ns += m.tmin[i]; nn++; }
     }
@@ -7999,8 +8030,9 @@ function _bufrDurShort(min) { return `${(min / 60).toFixed(1).replace(/\.0$/, ''
 function _bufrLocalParts(ms, tz) {
   const t = new Date(Math.round(ms / 60000) * 60000);
   let s;
-  try { s = t.toLocaleString('sv-SE', { timeZone: tz }); } catch (e) { s = t.toLocaleString('sv-SE', { timeZone: 'UTC' }); }
-  return { iso: s.slice(0, 10), min: Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16)) };
+  try { s = t.toLocaleString('sv-SE', { timeZone: tz, hour12: false, hourCycle: 'h23' }); } catch (e) { s = t.toLocaleString('sv-SE', { timeZone: 'UTC', hour12: false, hourCycle: 'h23' }); }
+  const hh = Number(s.slice(11, 13)) % 24;
+  return { iso: s.slice(0, 10), min: hh * 60 + Number(s.slice(14, 16)) };
 }
 // Sunrise / sunset instants (UTC ms) for one calendar date at lat/lon, or { polar: 'day' | 'night' }
 function _bufrSunEvents(y, mo, d, lat, lon) {
